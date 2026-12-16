@@ -174,3 +174,29 @@ def test_serifli_kisikli_mini_ile_aydinlanir():
         ms = parcaya_yerlestir(c.parcalar[i], i, a["moduller"], a)
         assert {m.kod for m in ms} == {"mini"}
         assert aydinlik_orani(c.parcalar[i], ms, tanim, a["kasa_derinligi_mm"]) >= 0.93
+
+
+def test_kelimedeki_harfler_ayni_tip_led_alir():
+    """Kelimede tek bir harf büyük LED'e uygun değilse bütün kelime mini LED olur."""
+    a = ayar()
+    harfler = [box(0, 0, 60, 300), box(100, 0, 160, 300), box(200, 0, 222, 300)]  # sonuncusu dar
+    ms = yerlestir(harfler, a, ["buyuk", "mini"])
+    for i in range(3):
+        assert {m.kod for m in ms if m.parca == i} == {"mini"}
+    # Aynı harfler birbirinden uzakta (ayrı kelimeler) ise geniş olanlar büyük LED alır.
+    uzak = [box(0, 0, 60, 300), box(2000, 0, 2060, 300), box(4000, 0, 4022, 300)]
+    ms = yerlestir(uzak, a, ["buyuk", "mini"])
+    assert {m.kod for m in ms if m.parca == 0} == {"buyuk"}
+    assert {m.kod for m in ms if m.parca == 2} == {"mini"}
+
+
+def test_ornekte_kelime_gruplari():
+    from tabela_led.yerlesim import kelime_gruplari
+    g = kelime_gruplari(svg_oku(ORNEK).parcalar)
+    ust_kisikli = [11, 14, 16, 18, 19, 21, 23]
+    alt_kisikli = [10, 12, 15, 17, 20, 24, 26]
+    assert len({g[i] for i in ust_kisikli}) == 1
+    assert len({g[i] for i in alt_kisikli}) == 1
+    assert g[11] != g[10]
+    assert g[5] != g[11] and g[25] != g[11]  # yandaki çubuklar ayrı
+    assert g[6] != g[7]                      # i noktası ayrı

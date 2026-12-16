@@ -459,36 +459,53 @@ def aydinlik_orani(parca: Polygon, moduller: list, kod_tanim: dict, derinlik_mm:
     return 1.0 - aydinlanmayan_alan(parca, moduller, kod_tanim, derinlik_mm).area / parca.area
 
 
-def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: dict) -> list:
-    """Bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir.
-
-    Varsayılan (karışık kullanım kapalı): harf önce büyük LED ile döşenir. Büyük LED
-    harfin yeterli kısmını aydınlatamıyorsa (ince kol, tırnak, serifli harf) harf
-    küçük modülle baştan döşenir ve hangisi daha iyi aydınlatıyorsa o seçilir. Bir
-    harfte tek tip modül kullanılır.
-    """
+def _ayar_degerleri(ayarlar):
     kenar = float(ayarlar["kenar_payi_mm"])
     dar_kenar = min(kenar, float(ayarlar.get("dar_kenar_payi_mm", kenar)))
+    return kenar, dar_kenar, float(ayarlar["kasa_derinligi_mm"])
+
+
+def _tipli_dose(parca, parca_no, moduller, sira_no, ayarlar):
+    """Parçayı yalnızca moduller[sira_no] tipiyle döşer."""
+    kenar, dar_kenar, derinlik_mm = _ayar_degerleri(ayarlar)
+    kenar_mm = kenar if sira_no == 0 else dar_kenar
+    return _esit_dagit(parca, parca_no, moduller[sira_no], kenar_mm, derinlik_mm)
+
+
+def _tek_tip_sec(parca, parca_no, moduller, ayarlar):
+    """Harf için en uygun tek modül tipini seçer: (tip sırası, modüller).
+
+    Önce büyük LED denenir. Büyük LED harfin yeterli kısmını aydınlatamıyorsa
+    (ince kol, tırnak, serifli harf) küçük modül denenir ve ancak belirgin şekilde
+    daha iyi aydınlatıyorsa seçilir.
+    """
     derinlik_mm = float(ayarlar["kasa_derinligi_mm"])
-    karisik = bool(ayarlar.get("karisik_harf", False))
     esik = float(ayarlar.get("buyuk_led_en_az_aydinlik", 0.92))
     kod_tanim = {m["kod"]: m for m in moduller}
+    en_iyi, en_iyi_sira, en_iyi_oran = [], 0, -1.0
+    for sira_no in range(len(moduller)):
+        deneme = _tipli_dose(parca, parca_no, moduller, sira_no, ayarlar)
+        if not deneme:
+            continue
+        oran = aydinlik_orani(parca, deneme, kod_tanim, derinlik_mm)
+        if not en_iyi or oran > en_iyi_oran + 0.03:
+            en_iyi, en_iyi_sira, en_iyi_oran = deneme, sira_no, oran
+        if en_iyi_oran >= esik:
+            break
+    return en_iyi_sira, en_iyi
 
-    if not karisik:
-        en_iyi, en_iyi_oran = [], -1.0
-        for sira_no, modul in enumerate(moduller):
-            kenar_mm = kenar if sira_no == 0 else dar_kenar
-            deneme = _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm)
-            if not deneme:
-                continue
-            oran = aydinlik_orani(parca, deneme, kod_tanim, derinlik_mm)
-            # Daha küçük modül, ancak belirgin şekilde daha iyi aydınlatıyorsa seçilir.
-            if not en_iyi or oran > en_iyi_oran + 0.03:
-                en_iyi, en_iyi_oran = deneme, oran
-            if en_iyi_oran >= esik:
-                break
-        return en_iyi
 
+def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: dict) -> list:
+    """Tek bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir.
+
+    Karışık kullanım kapalıyken harfte tek tip modül kullanılır (bkz. _tek_tip_sec).
+    Açıkken büyük LED'in aydınlatmadığı yerlere küçük modül eklenir.
+    """
+    if not ayarlar.get("karisik_harf", False):
+        return _tek_tip_sec(parca, parca_no, moduller, ayarlar)[1]
+
+    kenar, dar_kenar, derinlik_mm = _ayar_degerleri(ayarlar)
+    kod_tanim = {m["kod"]: m for m in moduller}
     yerlesen = []
     for sira_no, modul in enumerate(moduller):
         # Büyük modül normal kenar payıyla; küçükler dar yerlere sığmak için
@@ -508,12 +525,71 @@ def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: di
     return yerlesen
 
 
+def kelime_gruplari(parcalar: list) -> list:
+    """Yan yana duran, aynı satırda ve benzer boydaki harfleri kelime olarak gruplar.
+
+    Dönüş: her parça için grup numarası. Boyu çok farklı parçalar (İ'nin noktası,
+    harflerin yanındaki ince çubuk) ayrı grupta kalır.
+    """
+    n = len(parcalar)
+    kutu = np.array([p.bounds for p in parcalar], dtype=float).reshape(-1, 4)
+    ata = list(range(n))
+
+    def bul(i):
+        while ata[i] != i:
+            ata[i] = ata[ata[i]]
+            i = ata[i]
+        return i
+
+    for i in range(n):
+        x0, y0, x1, y1 = kutu[i]
+        hi = y1 - y0
+        for j in range(i + 1, n):
+            a0, b0, a1, b1 = kutu[j]
+            hj = b1 - b0
+            kisa, uzun = min(hi, hj), max(hi, hj)
+            if uzun <= 0 or kisa / uzun < 0.5:
+                continue
+            ortak_y = min(y1, b1) - max(y0, b0)
+            if ortak_y < 0.6 * kisa:
+                continue
+            bosluk = max(a0 - x1, x0 - a1)
+            if bosluk > 0.6 * uzun:
+                continue
+            ata[bul(i)] = bul(j)
+    kokler = {}
+    return [kokler.setdefault(bul(i), len(kokler)) for i in range(n)]
+
+
 def yerlestir(parcalar: list, ayarlar: dict, kodlar: list) -> list:
-    """Tüm parçalara seçili modülleri (kodlar öncelik sırasında) yerleştirir."""
+    """Tüm parçalara seçili modülleri (kodlar öncelik sırasında) yerleştirir.
+
+    Tek tip kullanımda karar kelime bazında verilir: bir kelimedeki harflerden biri
+    büyük LED ile iyi aydınlanmıyorsa kelimenin bütün harfleri küçük modülle
+    döşenir, böylece yan yana harfler gece aynı görünür.
+    """
     moduller = [m for k in kodlar for m in ayarlar["moduller"] if m["kod"] == k]
+    if ayarlar.get("karisik_harf", False):
+        hepsi = []
+        for i, p in enumerate(parcalar):
+            hepsi.extend(parcaya_yerlestir(p, i, moduller, ayarlar))
+        return hepsi
+
+    secim = [_tek_tip_sec(p, i, moduller, ayarlar) for i, p in enumerate(parcalar)]
+    gruplar = kelime_gruplari(parcalar)
+    grup_tipi = {}
+    for i, (sira_no, mods) in enumerate(secim):
+        if mods:
+            grup_tipi[gruplar[i]] = max(grup_tipi.get(gruplar[i], 0), sira_no)
     hepsi = []
     for i, p in enumerate(parcalar):
-        hepsi.extend(parcaya_yerlestir(p, i, moduller, ayarlar))
+        sira_no, mods = secim[i]
+        hedef = grup_tipi.get(gruplar[i], sira_no)
+        if mods and hedef != sira_no:
+            yeni = _tipli_dose(p, i, moduller, hedef, ayarlar)
+            if yeni:
+                mods = yeni
+        hepsi.extend(mods)
     return hepsi
 
 

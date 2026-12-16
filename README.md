@@ -44,6 +44,11 @@ Amaç, kapalı kutu harfin yüzeyinde **eşit ışık**: hiçbir bölge diğerin
   döşenir ve hangisi daha iyi aydınlatıyorsa o seçilir. Büyüğün hiç sığmadığı parçalar (İ'nin noktası, çok
   dar yüzey) zaten mini LED alır. Mini LED ince kollara sığmak için duvara "dar kenar payı" (2 mm) kadar
   yaklaşabilir.
+- **Bir kelimenin harfleri aynı tip LED alır.** Program yan yana duran, aynı satırda ve benzer boydaki
+  harfleri kelime olarak gruplar (harf boyu, satır hizası ve harf arası boşluk oranlarına bakar; tabelanın
+  ölçüsünden bağımsızdır). Kelimedeki bir harf büyük LED'e uygun değilse kelimenin bütün harfleri mini LED
+  ile döşenir, böylece gece harfler aynı görünür. Boyu çok farklı parçalar (İ'nin noktası, yazının yanındaki
+  ince çubuk) kendi başına değerlendirilir.
 - **Işık almayan alanlar çizimde açık kırmızı** gösterilir; sağ panel kaç harfte böyle alan olduğunu yazar.
 - Sağ paneldeki "Büyük LED'li harfe de mini LED ekle" anahtarı açılırsa harf karışık döşenir: büyük LED'in
   ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.
