@@ -75,3 +75,30 @@ def test_varsayilanlar_degismez():
     a = ayar()
     a["moduller"][0]["guc_w"] = 99
     assert VARSAYILAN_AYARLAR["moduller"][0]["guc_w"] == 1.2
+
+
+def test_buyuk_led_olan_harfe_mini_konmaz():
+    from shapely.ops import unary_union
+    a = ayar()
+    # Kalın gövde + büyük LED sığmayan ince uç (tırnak) tek parça
+    harf = unary_union([box(0, 0, 120, 600), box(120, 560, 420, 590)])
+    ms = yerlestir([harf], a, ["buyuk", "mini"])
+    assert ms and {m.kod for m in ms} == {"buyuk"}
+
+
+def test_i_noktasina_mini_govdeye_buyuk():
+    a = ayar()
+    govde = box(0, 0, 90, 500)
+    nokta = box(5, 540, 55, 590)  # 50x50: büyük (80 mm) sığmaz
+    ms = yerlestir([govde, nokta], a, ["buyuk", "mini"])
+    assert {m.kod for m in ms if m.parca == 0} == {"buyuk"}
+    assert {m.kod for m in ms if m.parca == 1} == {"mini"}
+
+
+def test_karisik_harf_ayari():
+    from shapely.ops import unary_union
+    a = ayar()
+    a["karisik_harf"] = True
+    harf = unary_union([box(0, 0, 120, 600), box(120, 560, 420, 590)])
+    ms = yerlestir([harf], a, ["buyuk", "mini"])
+    assert {m.kod for m in ms} == {"buyuk", "mini"}

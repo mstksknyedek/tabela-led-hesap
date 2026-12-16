@@ -56,6 +56,9 @@ VARSAYILAN_AYARLAR = {
     "kenar_payi_mm": 10.0,
     # Mini LED gibi küçük modüller ince yerlere sığmak için duvara bu kadar yaklaşabilir.
     "dar_kenar_payi_mm": 4.0,
+    # False: büyük LED sığan harfe mini LED konmaz (atölye kuralı).
+    # True: büyük LED'in ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.
+    "karisik_harf": False,
     # Trafolar etiket gücünün en fazla bu oranında yüklenir.
     "trafo_yuk_orani": 0.70,
     "trafolar_w": [60, 100, 150, 200, 250, 300],

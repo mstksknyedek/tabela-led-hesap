@@ -95,7 +95,7 @@ class Uygulama:
                     background=VURGU, foreground="white", borderwidth=0)
         s.map("Hesapla.TButton", background=[("disabled", "#9db8e8"), ("active", "#1a5fd0")],
               foreground=[("disabled", "white")])
-        s.configure("Treeview", rowheight=26, font=(F, 10), borderwidth=0)
+        s.configure("Treeview", rowheight=23, font=(F, 10), borderwidth=0)
         s.configure("Treeview.Heading", font=(F, 9, "bold"), foreground=SOLUK)
 
     def _ust_cubuk(self):
@@ -125,15 +125,18 @@ class Uygulama:
                 w.dnd_bind("<<Drop>>", self._birakildi)
 
     def _kart(self, ebeveyn, baslik):
-        k = ttk.Frame(ebeveyn, style="Kart.TFrame", padding=(14, 10))
-        k.pack(fill="x", pady=(0, 8))
-        ttk.Label(k, text=baslik, style="Baslik.TLabel").pack(anchor="w", pady=(0, 6))
+        k = ttk.Frame(ebeveyn, style="Kart.TFrame", padding=(14, 8))
+        k.pack(fill="x", pady=(0, 6))
+        ttk.Label(k, text=baslik, style="Baslik.TLabel").pack(anchor="w", pady=(0, 4))
         return k
 
     def _sag_panel(self, ebeveyn):
         sag = ttk.Frame(ebeveyn, style="Arka.TFrame", width=350)
         sag.pack(side="right", fill="y", padx=(10, 0))
         sag.pack_propagate(False)
+        # Alt buton önce yerleşir ki panel dolsa da her zaman görünsün.
+        ttk.Button(sag, text="Raporu kopyala (WhatsApp / e-posta)", style="Ust.TButton",
+                   command=self.kopyala).pack(side="bottom", fill="x")
 
         k = self._kart(sag, "LED MODÜLLERİ")
         self.secili = {}
@@ -146,8 +149,11 @@ class Uygulama:
             ttk.Checkbutton(satir, text=m["ad"], variable=v).pack(side="left")
             ttk.Label(satir, text=tr("%g×%g mm · %g W" % (m["uzunluk_mm"], m["genislik_mm"], m["guc_w"])),
                       style="Soluk.TLabel").pack(side="right")
-        ttk.Label(k, text="Önce büyük LED; sığmayan yere mini LED.",
-                  style="Soluk.TLabel").pack(anchor="w", pady=(4, 0))
+        self.karisik = tk.BooleanVar(value=bool(self.ayarlar.get("karisik_harf", False)))
+        ttk.Checkbutton(k, text="Büyük LED'li harfe de mini LED ekle", variable=self.karisik).pack(
+            anchor="w", pady=(6, 0))
+        ttk.Label(k, text="Kapalı: mini LED yalnızca büyük sığmayan parçaya.",
+                  style="Soluk.TLabel").pack(anchor="w", pady=(0, 0))
 
         k = self._kart(sag, "KURALLAR")
         self.derinlik = tk.StringVar(value="%g" % self.ayarlar["kasa_derinligi_mm"])
@@ -181,7 +187,7 @@ class Uygulama:
             self.ozet[anahtar] = ttk.Label(ozet, text="—", style="Deger.TLabel")
             self.ozet[anahtar].grid(row=i, column=1, sticky="e", pady=1)
         ozet.columnconfigure(1, weight=1)
-        tk.Frame(k, bg="#e5e7eb", height=1).pack(fill="x", pady=8)
+        tk.Frame(k, bg="#e5e7eb", height=1).pack(fill="x", pady=6)
         satir = tk.Frame(k, bg=KART)
         satir.pack(fill="x")
         ttk.Label(satir, text="Malzeme maliyeti", style="Soluk.TLabel").pack(side="left")
@@ -191,8 +197,6 @@ class Uygulama:
         self.uyari = tk.Label(sag, text="", bg=ARKA, fg="#b45309", justify="left", anchor="w",
                               wraplength=330, font=(self.F, 9))
         self.uyari.pack(fill="x")
-        ttk.Button(sag, text="Raporu kopyala (WhatsApp / e-posta)", style="Ust.TButton",
-                   command=self.kopyala).pack(side="bottom", fill="x")
 
     def _durum_cubugu(self):
         self.durum = tk.Label(self.root, text="SVG dosyasını pencereye sürükleyin ya da 'SVG Aç...' ile seçin.",
@@ -243,6 +247,7 @@ class Uygulama:
         try:
             self.ayarlar["kasa_derinligi_mm"] = self._sayi(self.derinlik, "Kasa derinliği")
             self.ayarlar["kenar_payi_mm"] = self._sayi(self.kenar, "Kenar payı")
+            self.ayarlar["karisik_harf"] = bool(self.karisik.get())
         except ValueError as h:
             messagebox.showerror("Tabela LED Hesap", str(h))
             return
@@ -317,7 +322,7 @@ class Uygulama:
         metin = "Tabela ölçüsü: %.0f × %.0f cm   ·   %d parça" % (c.genislik_mm / 10, c.yukseklik_mm / 10,
                                                                  len(c.parcalar))
         if self.moduller:
-            metin += "   ·   Mavi: büyük LED, turuncu: mini LED"
+            metin += "   ·   Mavi: büyük LED, turuncu: mini LED, kırmızı: LED sığmayan parça"
         self.durum.config(text=metin)
 
     # ---------- çizim ----------

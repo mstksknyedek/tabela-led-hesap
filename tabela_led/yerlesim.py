@@ -1,7 +1,8 @@
 """LED modüllerini harf yüzeylerine yerleştirir.
 
-Kural: önce büyük modül. Büyük modülün sığmadığı ya da ışığının ulaşmadığı
-yerlere (ince bacak, tırnak, nokta) sıradaki daha küçük modül konur.
+Kural: önce büyük modül. Büyük LED sığan harf yalnızca büyük LED ile döşenir
+(gerekirse yan yana / çapraz). Küçük modül yalnızca büyüğün hiç sığmadığı
+parçalara (İ'nin noktası, çok dar yüzey) konur.
 
 Yöntem: harf, kenar payı kadar içeri daraltılır. Bu alana sık bir nokta ızgarası
 atılır. Her noktada modül farklı açılarda denenir ve harfin içinde kalan, duvara en
@@ -130,36 +131,54 @@ def _sec(gx, gy, acilar, derinlik, aralik, merkez):
     return [(float(gx[i]), float(gy[i]), float(acilar[i])) for i in secilen]
 
 
+def _gecis(parca, parca_no, modul, kenar_mm, yerlesen, kod_tanim, derinlik_mm):
+    """Bir modül tipini parçaya bir kez döşer; mevcut modüllerin aydınlattığı yere koymaz."""
+    ic = parca.buffer(-kenar_mm, join_style=2)
+    if ic.is_empty:
+        return []
+    aralik = modul_araligi(modul, derinlik_mm)
+    adim = max(3.0, min(10.0, modul["genislik_mm"] / 2))
+    # Mevcut modüllerin gövdesine değilmez; ışıklarının ulaştığı yere
+    # (gövdeden "isik_kat x aralık" mesafe) yeni modül konmaz.
+    aydinlik = engel = None
+    if yerlesen:
+        govdeler = shapely.polygons(np.array([m.kose_noktalari() for m in yerlesen]))
+        engel = shapely.union_all(govdeler).buffer(3.0)
+        yaricap = np.array([isik_yaricapi(kod_tanim[m.kod], derinlik_mm) for m in yerlesen])
+        aydinlik = shapely.union_all(shapely.buffer(govdeler, yaricap))
+    sonuc = _adaylar(ic, modul, adim, aydinlik, engel)
+    if sonuc is None:
+        return []
+    gx, gy, acilar, derinlik = sonuc
+    return [Modul(modul["kod"], parca_no, x, y, aci, modul["uzunluk_mm"], modul["genislik_mm"])
+            for x, y, aci in _sec(gx, gy, acilar, derinlik, aralik, (ic.centroid.x, ic.centroid.y))]
+
+
 def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: dict) -> list:
-    """Bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir."""
+    """Bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir.
+
+    Varsayılan kural (karisik_harf = False): bir harfe büyük LED sığıyorsa o harf
+    yalnızca büyük LED ile döşenir; karanlık kalan yerlere de büyük LED yan yana ya
+    da çapraz eklenir. Küçük modül yalnızca büyüğün hiç sığmadığı parçaya (ör. İ'nin
+    noktası, çok dar yüzey) konur.
+    """
     kenar = float(ayarlar["kenar_payi_mm"])
     dar_kenar = min(kenar, float(ayarlar.get("dar_kenar_payi_mm", kenar)))
     derinlik_mm = float(ayarlar["kasa_derinligi_mm"])
+    karisik = bool(ayarlar.get("karisik_harf", False))
     yerlesen = []
     kod_tanim = {m["kod"]: m for m in moduller}
     for sira_no, modul in enumerate(moduller):
+        if yerlesen and not karisik:
+            break
         # Büyük modül normal kenar payıyla; küçükler dar yerlere sığmak için
         # gerekirse "dar kenar payı"na kadar duvara yaklaşabilir.
-        ic = parca.buffer(-(kenar if sira_no == 0 else dar_kenar), join_style=2)
-        if ic.is_empty:
-            continue
-        aralik = modul_araligi(modul, derinlik_mm)
-        adim = max(3.0, min(10.0, modul["genislik_mm"] / 2))
-        # Önceki (daha büyük) modüllerin gövdesine değilmez; ışıklarının
-        # ulaştığı yere (gövdeden "isik_kat x aralık" mesafe) yeni modül konmaz.
-        aydinlik = engel = None
-        if yerlesen:
-            govdeler = shapely.polygons(np.array([m.kose_noktalari() for m in yerlesen]))
-            engel = shapely.union_all(govdeler).buffer(3.0)
-            yaricap = np.array([isik_yaricapi(kod_tanim[m.kod], derinlik_mm) for m in yerlesen])
-            aydinlik = shapely.union_all(shapely.buffer(govdeler, yaricap))
-        sonuc = _adaylar(ic, modul, adim, aydinlik, engel)
-        if sonuc is None:
-            continue
-        gx, gy, acilar, derinlik = sonuc
-        for x, y, aci in _sec(gx, gy, acilar, derinlik, aralik, (ic.centroid.x, ic.centroid.y)):
-            yerlesen.append(Modul(modul["kod"], parca_no, x, y, aci,
-                                  modul["uzunluk_mm"], modul["genislik_mm"]))
+        kenar_mm = kenar if sira_no == 0 else dar_kenar
+        yeni = _gecis(parca, parca_no, modul, kenar_mm, yerlesen, kod_tanim, derinlik_mm)
+        yerlesen.extend(yeni)
+        if yeni:
+            # Dolgu: aynı modülle, hâlâ karanlık kalan yerlere (yan yana / çapraz).
+            yerlesen.extend(_gecis(parca, parca_no, modul, kenar_mm, yerlesen, kod_tanim, derinlik_mm))
     return yerlesen
 
 

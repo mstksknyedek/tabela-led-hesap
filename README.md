@@ -23,9 +23,12 @@ Tekerlekle yakınlaştırılır, sürükleyerek kaydırılır.
   duvara en uzak olacak açıda ve ortadan başlayarak yerleştirilir.
 - **Modül aralığı = kasa derinliği × aralık katsayısı.** 80 mm kasada büyük LED için 100 mm, mini LED için
   60 mm olur. Fabrika kablosunun yettiği mesafe (modül boyu + kablo) üst sınırdır.
-- **Mini LED yalnızca karanlık kalan yere gider.** Büyük modülün gövdesinden "ışık yarıçapı" kadar
-  (aralık × 0,9) uzaklıkta kalan yerler aydınlık sayılır. Mini LED tırnak, nokta, ince bacak gibi
-  geri kalan yerlere konur ve sığmak için duvara "dar kenar payı" (4 mm) kadar yaklaşabilir.
+- **Büyük LED sığan harfe mini LED konmaz.** Harfte karanlık kalan yer varsa oraya da büyük LED yan yana
+  ya da çapraz eklenir. Büyük modülün gövdesinden "ışık yarıçapı" (aralık × 0,9) kadar uzaktaki yerler
+  aydınlık sayılır.
+- **Mini LED yalnızca büyük LED'in hiç sığmadığı parçaya gider**, örneğin İ'nin noktası ya da çok dar bir
+  yüzey. Sığmak için duvara "dar kenar payı" (4 mm) kadar yaklaşabilir. Sağ paneldeki "Büyük LED'li
+  harfe de mini LED ekle" anahtarı açılırsa, büyük LED'in ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.
 - **Hatlar:** Her tip kendi hattında, harf harf ve en yakın komşu sırasıyla bağlanır. Bir hatta en fazla
   20 büyük ya da 25 mini modül olur. Fabrika kablosunun yetmediği her boşluk için ek kablo (%10 payla)
   hesaplanır.
