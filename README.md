@@ -1,10 +1,18 @@
 # Tabela LED Hesap
 
-Corel'de çizilen kutu harf tabelanın SVG dosyasını açar, harflerin içine LED modüllerini yerleştirir ve
-malzeme listesini çıkarır: LED tipi başına adet, toplam güç, akım, LED hattı sayısı, trafo seçimi, ek
-kablo ve maliyet.
+Corel'de çizilen kutu harf tabelanın SVG dosyasını açar ve üç sekmede hesap yapar:
+
+- **LED Döşeme:** harflerin içine LED modüllerini yerleştirir; LED tipi başına adet, toplam güç, akım,
+  LED hattı sayısı, trafo seçimi, ek kablo ve maliyet.
+- **Tabaka Dizimi:** harf ve logoları tabakaya dizer. İki bölüm: **Ön Yüz** ve **Arka Taban**; her biri için
+  Paslanmaz, Dekota, Plexi ya da Alüminyum seçilir. Malzemenin bütün ebatları denenir, tabaka sayısı ve fire
+  gösterilir, en az malzeme kullanan ebat önerilir. Özel ölçü eklenebilir.
+- **Sac Yanak:** her harfin ve logonun yanak (dış + iç kontur) uzunluğu, şerit sayısı, ek yeri ve gereken
+  tabaka.
 
 ![Program ekranı](docs/ekran-sonuc.png)
+![Tabaka dizimi](docs/ekran-tabaka.png)
+![Sac yanak](docs/ekran-yanak.png)
 
 ![Yakın plan yerleşim](docs/yerlesim-yakin.png)
 
@@ -33,11 +41,41 @@ Farklı boyut ve yazı tiplerinde dört deneme tabelası `ornekler/denemeler/` k
 1. Corel'de yazıları **eğriye dönüştür** (Ctrl+Q) ve **1:1 ölçüde** SVG olarak dışa aktar.
 2. SVG'yi programın penceresine ya da masaüstündeki kısayola sürükleyip bırak. Kurulumda seçersen
    SVG dosyasına sağ tıklayıp **Tabela LED ile hesapla** ile de açabilirsin.
-3. Kullanılacak modülleri seç, kasa derinliğini ve kenar payını kontrol et, **HESAPLA**'ya bas.
-4. **Raporu kopyala** ile sonucu WhatsApp'a ya da e-postaya yapıştır.
+3. **LED Döşeme** sekmesinde modülleri seç, kasa derinliğini ve kenar payını kontrol et, **LED HESAPLA**'ya bas.
+4. **Tabaka Dizimi** sekmesinde Ön Yüz ve Arka Taban malzemesini seç, **TABAKAYA DİZ**'e bas. Tablodaki bir
+   ebada tıklayınca o ebadın dizimi çizim alanında görünür.
+5. **Sac Yanak** sekmesi dosya açılınca kendiliğinden hesaplanır; malzeme ve ebat seçilebilir.
+6. **Raporu kopyala** ile hepsini WhatsApp'a ya da e-postaya yapıştır.
 
 Çizimde mavi büyük LED'i, turuncu mini LED'i gösterir. Hiç LED sığmayan parça kırmızı görünür.
 Tekerlekle yakınlaştırılır, sürükleyerek kaydırılır.
+
+## Tabaka dizimi
+
+| Malzeme | Standart ebatlar (cm) |
+|---|---|
+| Paslanmaz | 100×200, 125×200, 150×300 |
+| Dekota | 150×300, 200×300 |
+| Plexi | 135×200, 150×300, 200×300 |
+| Alüminyum | 135×200, 150×300, 200×300 |
+
+Her malzemeye "Özel ölçü" alanından yeni ebat eklenir (en × boy, cm); eklenen ölçüler saklanır, seçip
+**Sil** ile kaldırılır.
+
+- Parçalar arasında **kesim payı** (varsayılan 6 mm), tabaka kenarında **kenar payı** (10 mm) bırakılır.
+- Parçalar 90°'lik açılarla ve kendi uzun eksenlerine göre döndürülebilir; küçük harfler büyüklerin
+  boşluklarına (O, R, a içi) girebilir. Birkaç yerleştirme sırası denenir, en az tabaka kullanan seçilir.
+- Tabakadan uzun parçalar (uzun çubuk) eşit parçalara bölünüp eklemeli kesilir; panelde yazılır.
+  Tabakaya hiç sığmayan parça (eni tabakadan büyük) uyarı olarak gösterilir.
+- Fire = 1 − parça alanı / kullanılan tabaka alanı. Son tabakada kullanılan boy ayrıca yazılır.
+
+## Sac yanak
+
+- Yanak uzunluğu = her parçanın dış çevresi + iç boşluklarının çevresi.
+- Şerit genişliği = kasa derinliği + kıvrım payı (varsayılan 10 mm). Şeritler tabakanın uzun kenarı
+  boyunca kesilir; bir tabakadan çıkan şerit = tabaka eni / şerit genişliği.
+- Şeritten uzun kontur eklenir (ek yeri sayılır); artan şerit parçaları diğer konturlarda kullanılır.
+  Fire payı (varsayılan %5) uzunluğa eklenir.
 
 ## Yerleşim kuralları
 

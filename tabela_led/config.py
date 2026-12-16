@@ -74,6 +74,27 @@ VARSAYILAN_AYARLAR = {
         "trafo": {"60": 0.0, "100": 0.0, "150": 0.0, "200": 0.0, "250": 0.0, "300": 0.0},
         "kablo_metre": 0.0,
     },
+    # Tabaka ebatları mm (en, boy). "ozel": kullanıcının eklediği ölçüler.
+    "tabakalar": {
+        "paslanmaz": {"ad": "Paslanmaz", "ebatlar": [[1000, 2000], [1250, 2000], [1500, 3000]], "ozel": []},
+        "dekota": {"ad": "Dekota", "ebatlar": [[1500, 3000], [2000, 3000]], "ozel": []},
+        "plexi": {"ad": "Plexi", "ebatlar": [[1350, 2000], [1500, 3000], [2000, 3000]], "ozel": []},
+        "aluminyum": {"ad": "Alüminyum", "ebatlar": [[1350, 2000], [1500, 3000], [2000, 3000]], "ozel": []},
+    },
+    "tabaka": {
+        # Kutu harfin iki yüzü ayrı tabakalardan kesilir.
+        "on_kullan": True,
+        "on_malzeme": "plexi",
+        "arka_kullan": True,
+        "arka_malzeme": "dekota",
+        "kesim_payi_mm": 6.0,          # parçalar arası (freze/lazer payı)
+        "kenar_payi_mm": 10.0,         # tabaka kenarından boşluk
+    },
+    "yanak": {
+        "malzeme": "paslanmaz",
+        "kivrim_payi_mm": 10.0,        # şerit genişliği = kasa derinliği + kıvrım payı
+        "fire_orani": 0.05,
+    },
 }
 
 
