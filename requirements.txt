@@ -1,0 +1,5 @@
+# Windows 7 uyumu için Python 3.8 ve bu sürümler kullanılır.
+numpy==1.24.4
+shapely==2.0.6
+svgelements==1.9.6
+tkinterdnd2==0.4.2

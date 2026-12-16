@@ -1,1 +1,68 @@
-# tabela-led-hesap
+# Tabela LED Hesap
+
+Corel'de çizilen kutu harf tabelanın SVG dosyasını açar, harflerin içine LED modüllerini yerleştirir ve
+malzeme listesini çıkarır: LED tipi başına adet, toplam güç, akım, LED hattı sayısı, trafo seçimi, ek
+kablo ve maliyet.
+
+![Program ekranı](docs/ekran-sonuc.png)
+
+## Kullanım
+
+1. Corel'de yazıları **eğriye dönüştür** (Ctrl+Q) ve **1:1 ölçüde** SVG olarak dışa aktar.
+2. SVG'yi programın penceresine ya da masaüstündeki kısayola sürükleyip bırak. Kurulumda seçersen
+   SVG dosyasına sağ tıklayıp **Tabela LED ile hesapla** ile de açabilirsin.
+3. Kullanılacak modülleri seç, kasa derinliğini ve kenar payını kontrol et, **HESAPLA**'ya bas.
+4. **Raporu kopyala** ile sonucu WhatsApp'a ya da e-postaya yapıştır.
+
+Çizimde mavi büyük LED'i, turuncu mini LED'i gösterir. Hiç LED sığmayan parça kırmızı görünür.
+Tekerlekle yakınlaştırılır, sürükleyerek kaydırılır.
+
+## Yerleşim kuralları
+
+- **Önce büyük LED.** Her harf, kenar payı kadar içeriden düşünülür. Büyük modül harfin çizgisi boyunca,
+  duvara en uzak olacak açıda ve ortadan başlayarak yerleştirilir.
+- **Modül aralığı = kasa derinliği × aralık katsayısı.** 80 mm kasada büyük LED için 100 mm, mini LED için
+  60 mm olur. Fabrika kablosunun yettiği mesafe (modül boyu + kablo) üst sınırdır.
+- **Mini LED yalnızca karanlık kalan yere gider.** Büyük modülün gövdesinden "ışık yarıçapı" kadar
+  (aralık × 0,9) uzaklıkta kalan yerler aydınlık sayılır. Mini LED tırnak, nokta, ince bacak gibi
+  geri kalan yerlere konur ve sığmak için duvara "dar kenar payı" (4 mm) kadar yaklaşabilir.
+- **Hatlar:** Her tip kendi hattında, harf harf ve en yakın komşu sırasıyla bağlanır. Bir hatta en fazla
+  20 büyük ya da 25 mini modül olur. Fabrika kablosunun yetmediği her boşluk için ek kablo (%10 payla)
+  hesaplanır.
+- **Trafo:** Hatlar bölünmeden trafolara dağıtılır. Hiçbir trafo etiket gücünün %70'inden fazla
+  yüklenmez ve her grup için bu sınırı sağlayan en küçük trafo seçilir.
+
+Ölçüler, güçler, katsayılar, trafo güçleri ve fiyatlar **Ayarlar** penceresinden değiştirilebilir.
+Ayarlar `%APPDATA%\TabelaLED\ayarlar.json` dosyasında saklanır.
+
+### Kayıtlı modüller
+
+| | Büyük LED | Mini LED |
+|---|---|---|
+| Tip | Samsung 3'lü, IP67, 120 lm | 3'lü çip |
+| Ölçü (U×G×Y) | 80 × 20 × 12 mm | 40 × 15 × 10 mm |
+| Modüller arası kablo | 90 mm | 50 mm |
+| Gerilim / güç / akım | 12 V / 1,2 W / 100 mA | 12 V / 0,8 W / ~67 mA |
+
+## Kurulum dosyası
+
+Her `main` gönderiminde GitHub Actions, Windows'ta Python 3.8 ile programı derler ve
+`TabelaLED-Kurulum-x.y.z.exe` dosyasını üretir (**Actions → Windows kurulum dosyası → Artifacts**).
+`v1.0.0` gibi bir etiket gönderilirse aynı dosya bir **Release** olarak da yayınlanır.
+
+Python 3.8, Windows 7'yi destekleyen son sürüm olduğu için seçildi. Windows 7'de SP1 ve KB2533623
+güncellemesinin kurulu olması gerekir. Kurulum yalnızca 64 bit Windows içindir.
+
+## Geliştirme
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -q
+python tabela_led_hesap.py ornekler/riva-market.svg
+```
+
+- `tabela_led/svg_okuyucu.py`: SVG'den mm cinsinden harf yüzeyleri
+- `tabela_led/yerlesim.py`: modül yerleşimi
+- `tabela_led/hesap.py`: hatlar, trafo, malzeme listesi ve maliyet
+- `tabela_led/arayuz.py`: masaüstü arayüzü (Tkinter)
+- `tabela_led/config.py`: varsayılan modül kütüphanesi ve ayarlar
