@@ -10,6 +10,24 @@ kablo ve maliyet.
 
 ![Tırnaklı harflerde mini LED](docs/yerlesim-kisikli.png)
 
+### Deneme tasarımları
+
+Farklı boyut ve yazı tiplerinde dört deneme tabelası `ornekler/denemeler/` klasöründe (yazılar eğriye
+çevrilmiş, 1:1 mm):
+
+| Tabela | Ölçü | Sonuç |
+|---|---|---|
+| ECZANE (halka + artı logo, çok kalın yazı) | 3,2 × 0,6 m | 125 büyük LED, 2–3 sıra |
+| Selin Güzellik Salonu (italik serif + tırnaklı ince yazı) | 2,4 × 0,8 m | 127 mini LED; Ü/İ noktaları sığmaz |
+| YILDIZ İNŞAAT (yıldız logo, 1,1 m harf, 11 m çizgi, ince telefon satırı) | 13,2 × 2,3 m | 1265 büyük + 6 mini; telefon satırı çok ince |
+| Çiçekçi Lale (küçük tabela, iki farklı yazı tipi) | 2,3 × 0,3 m | 73 mini LED; iki kelime ayrı değerlendirilir |
+
+![ECZANE](docs/denemeler/eczane.png)
+![Selin Güzellik](docs/denemeler/selin-guzellik.png)
+![YILDIZ İNŞAAT](docs/denemeler/yildiz-insaat.png)
+![Yıldız logo yakın](docs/denemeler/yildiz-yakin.png)
+![Çiçekçi Lale](docs/denemeler/cicekci-lale.png)
+
 ## Kullanım
 
 1. Corel'de yazıları **eğriye dönüştür** (Ctrl+Q) ve **1:1 ölçüde** SVG olarak dışa aktar.
@@ -48,7 +66,12 @@ Amaç, kapalı kutu harfin yüzeyinde **eşit ışık**: hiçbir bölge diğerin
   harfleri kelime olarak gruplar (harf boyu, satır hizası ve harf arası boşluk oranlarına bakar; tabelanın
   ölçüsünden bağımsızdır). Kelimedeki bir harf büyük LED'e uygun değilse kelimenin bütün harfleri mini LED
   ile döşenir, böylece gece harfler aynı görünür. Boyu çok farklı parçalar (İ'nin noktası, yazının yanındaki
-  ince çubuk) kendi başına değerlendirilir.
+  ince çubuk) kendi başına değerlendirilir. Harf arası boşluk harf boyunun %35'inden büyükse yeni kelime
+  başlar.
+- **Geniş yüzeyler** (logo, yıldız, çok kalın blok): kenar sırası kenarı takip eder, ortası tek yönde düzenli
+  sıralarla doldurulur; dağınık açılar gece benekli görünmesin diye kullanılmaz.
+- **Çok ince parçalar:** En küçük modülün sığması için yazı en az modül eni + 2 × dar kenar payı (mini LED
+  için 19 mm) kalın olmalı. Daha ince yazı, nokta ve aksanlar kırmızı gösterilir ve panelde uyarı çıkar.
 - **Işık almayan alanlar çizimde açık kırmızı** gösterilir; sağ panel kaç harfte böyle alan olduğunu yazar.
 - Sağ paneldeki "Büyük LED'li harfe de mini LED ekle" anahtarı açılırsa harf karışık döşenir: büyük LED'in
   ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.

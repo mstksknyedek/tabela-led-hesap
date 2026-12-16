@@ -323,7 +323,12 @@ class Uygulama:
         uyarilar = list(self.cizim.uyarilar)
         karanlik = karanlik_parcalar(self.cizim.parcalar, self.moduller)
         if karanlik:
-            uyarilar.append("%d parçaya hiç LED sığmadı (çizimde kırmızı)." % len(karanlik))
+            secili = [m for m in self.ayarlar["moduller"] if self.secili[m["kod"]].get()]
+            kenar = min(float(self.ayarlar["kenar_payi_mm"]),
+                        float(self.ayarlar.get("dar_kenar_payi_mm", self.ayarlar["kenar_payi_mm"])))
+            en_az = min((m["genislik_mm"] for m in secili), default=0) + 2 * kenar
+            uyarilar.append("%d parça çok ince, LED sığmadı (kırmızı; en az %s mm gerekir)."
+                            % (len(karanlik), tr("%g" % en_az)))
         golgeli = sum(1 for i, g in self.karanlik_alanlar.items()
                       if g.area > 0.02 * self.cizim.parcalar[i].area)
         if golgeli:

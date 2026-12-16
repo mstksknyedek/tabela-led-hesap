@@ -26,6 +26,7 @@ ACILAR = np.arange(0, 180, 15, dtype=float)
 LLOYD_TUR = 150
 LLOYD_ORTALAMA = 30
 MODUL_BOSLUK_MM = 10.0  # iki modül gövdesi arası en az boşluk (kablo payı)
+GENIS_ALAN_SIRA = 4.0   # kalınlığı bu kadar sıra aralığını aşan alan "geniş alan" sayılır
 
 
 class Modul:
@@ -97,12 +98,8 @@ def _izgara(geom, adim):
     return gx[icinde], gy[icinde]
 
 
-def _duvar_ve_kalinlik(geom, gx, gy):
-    """Her nokta için en yakın duvara uzaklık, duvardan içeri yön ve yerel kalınlık.
-
-    Noktadan en yakın duvarın tersi yönüne ışın atılır; karşı duvara kadar olan
-    mesafe + yakın duvara mesafe = o noktadaki harf kalınlığı.
-    """
+def _duvar_yonu(geom, gx, gy):
+    """Her nokta için en yakın duvara uzaklık ve duvardan içeri doğru birim yön."""
     sinir = geom.boundary
     shapely.prepare(sinir)
     noktalar = shapely.points(gx, gy)
@@ -110,13 +107,7 @@ def _duvar_ve_kalinlik(geom, gx, gy):
     qx, qy = kisa[:, 1, 0], kisa[:, 1, 1]
     d = np.hypot(gx - qx, gy - qy)
     ux, uy = (gx - qx) / np.maximum(d, 1e-9), (gy - qy) / np.maximum(d, 1e-9)
-    minx, miny, maxx, maxy = geom.bounds
-    uzun = 2.0 * max(maxx - minx, maxy - miny) + 10.0
-    isinlar = shapely.linestrings(np.stack([np.stack([gx, gy], 1),
-                                            np.stack([gx + ux * uzun, gy + uy * uzun], 1)], 1))
-    t = shapely.distance(noktalar, shapely.intersection(isinlar, sinir))
-    t = np.where(np.isfinite(t), t, d)
-    return d, ux, uy, d + t
+    return d, ux, uy
 
 
 def _adaylar(ic, modul, adim, maske):
@@ -133,7 +124,7 @@ def _adaylar(ic, modul, adim, maske):
     if len(gx) == 0:
         return None
     shapely.prepare(ic)
-    _d, ux, uy, _k = _duvar_ve_kalinlik(ic, gx, gy)
+    _d, ux, uy = _duvar_yonu(ic, gx, gy)
     teget = (np.degrees(np.arctan2(uy, ux)) + 90.0) % 180.0
     # Açı seçenekleri: teğet + 15°'lik açılar, teğete yakınlık sırasıyla
     secenek = np.concatenate([teget[:, None], np.broadcast_to(ACILAR, (len(gx), len(ACILAR)))], 1)
@@ -151,24 +142,54 @@ def _adaylar(ic, modul, adim, maske):
     return gx[sigar], gy[sigar], secenek[sigar], olur[sigar]
 
 
+TEK_BLOK_NOKTA = 3000   # bundan az örnek noktası olan parça tek parça hesaplanır
+BLOK_MM = 250.0
+
+
+def _bloklar(sx, sy, yaricap):
+    """Büyük parçalarda komşuluk hesaplarını bölgelere ayırır.
+
+    (sorgu_indisleri, aday_indisleri) çiftleri üretir: adaylar, sorgu bloğunun
+    çevresindeki "yaricap" kadar genişletilmiş kutudaki noktalardır. Küçük parçada
+    tek blok döner (sonuç birebir aynıdır).
+    """
+    hepsi = np.arange(len(sx))
+    if len(sx) <= TEK_BLOK_NOKTA:
+        yield hepsi, hepsi
+        return
+    bx = np.floor((sx - sx.min()) / BLOK_MM).astype(np.int64)
+    by = np.floor((sy - sy.min()) / BLOK_MM).astype(np.int64)
+    anahtar = bx * (int(by.max()) + 1) + by
+    sira = np.argsort(anahtar, kind="stable")
+    sinir = np.flatnonzero(np.diff(anahtar[sira])) + 1
+    for q in np.split(sira, sinir):
+        x0, x1 = sx[q].min() - yaricap, sx[q].max() + yaricap
+        y0, y1 = sy[q].min() - yaricap, sy[q].max() + yaricap
+        aday = hepsi[(sx >= x0) & (sx <= x1) & (sy >= y0) & (sy <= y1)]
+        yield q, aday
+
+
 def _yerel_kalinlik(sx, sy, d, yayma_mm=25.0, parti=512):
     """Her noktada harf kalınlığı: noktayı içine alan en büyük iç teğet dairenin çapı.
 
     (Uçlarda, köşelerde ve birleşimlerde de doğru sonuç verir.)
     """
     sonuc = np.empty(len(sx))
-    d2 = d * d
-    for i in range(0, len(sx), parti):
-        x, y = sx[i:i + parti, None], sy[i:i + parti, None]
-        icinde = (sx[None, :] - x) ** 2 + (sy[None, :] - y) ** 2 <= d2[None, :]
-        sonuc[i:i + parti] = 2.0 * np.max(np.where(icinde, d[None, :], 0.0), axis=1)
+    for q, a in _bloklar(sx, sy, float(d.max()) if len(d) else 0.0):
+        ax, ay, ad = sx[a], sy[a], d[a]
+        for i in range(0, len(q), parti):
+            qi = q[i:i + parti]
+            icinde = (ax[None, :] - sx[qi, None]) ** 2 + (ay[None, :] - sy[qi, None]) ** 2 <= (ad * ad)[None, :]
+            sonuc[qi] = 2.0 * np.max(np.where(icinde, ad[None, :], 0.0), axis=1)
     sonuc = np.maximum(sonuc, 2.0 * d)
     # Sivri köşelerde hiçbir iç daire noktaya ulaşmaz; komşuların kalınlığı alınır.
     yayilmis = np.empty(len(sx))
-    for i in range(0, len(sx), parti):
-        x, y = sx[i:i + parti, None], sy[i:i + parti, None]
-        yakin = (sx[None, :] - x) ** 2 + (sy[None, :] - y) ** 2 <= (yayma_mm * yayma_mm)
-        yayilmis[i:i + parti] = np.max(np.where(yakin, sonuc[None, :], 0.0), axis=1)
+    for q, a in _bloklar(sx, sy, yayma_mm):
+        ax, ay, asn = sx[a], sy[a], sonuc[a]
+        for i in range(0, len(q), parti):
+            qi = q[i:i + parti]
+            yakin = (ax[None, :] - sx[qi, None]) ** 2 + (ay[None, :] - sy[qi, None]) ** 2 <= (yayma_mm * yayma_mm)
+            yayilmis[qi] = np.max(np.where(yakin, asn[None, :], 0.0), axis=1)
     return yayilmis
 
 
@@ -181,28 +202,70 @@ def _yerel_yon(sx, sy, kalinlik, varsayilan_x, varsayilan_y, parti=512):
     tx, ty = varsayilan_x.copy(), varsayilan_y.copy()
     belirgin_hepsi = np.zeros(len(sx), dtype=bool)
     r2 = kalinlik * kalinlik
-    for i in range(0, len(sx), parti):
-        dx = sx[None, :] - sx[i:i + parti, None]
-        dy = sy[None, :] - sy[i:i + parti, None]
-        icinde = (dx * dx + dy * dy) <= r2[i:i + parti, None]
-        sayi = np.maximum(icinde.sum(1), 1)
-        mx = np.where(icinde, dx, 0).sum(1) / sayi
-        my = np.where(icinde, dy, 0).sum(1) / sayi
-        cxx = np.where(icinde, dx * dx, 0).sum(1) / sayi - mx * mx
-        cyy = np.where(icinde, dy * dy, 0).sum(1) / sayi - my * my
-        cxy = np.where(icinde, dx * dy, 0).sum(1) / sayi - mx * my
-        iz = cxx + cyy
-        fark = np.sqrt(np.maximum((cxx - cyy) ** 2 + 4 * cxy * cxy, 0.0))
-        uzama = (iz + fark) / np.maximum(iz - fark, 1e-9)
-        aci = 0.5 * np.arctan2(2 * cxy, cxx - cyy)
-        belirgin = uzama >= 1.5
-        j = np.arange(i, min(i + parti, len(sx)))[belirgin]
-        tx[j], ty[j] = np.cos(aci[belirgin]), np.sin(aci[belirgin])
-        belirgin_hepsi[j] = True
+    for q, a in _bloklar(sx, sy, float(kalinlik.max()) if len(kalinlik) else 0.0):
+        for i in range(0, len(q), parti):
+            _yon_parti(sx, sy, q[i:i + parti], a, r2, tx, ty, belirgin_hepsi)
     return tx, ty, belirgin_hepsi
 
 
+def _yon_parti(sx, sy, qi, a, r2, tx, ty, belirgin_hepsi):
+    """Bir grup noktanın yönünü komşularının ana ekseninden bulur."""
+    dx = sx[a][None, :] - sx[qi, None]
+    dy = sy[a][None, :] - sy[qi, None]
+    icinde = (dx * dx + dy * dy) <= r2[qi, None]
+    sayi = np.maximum(icinde.sum(1), 1)
+    mx = np.where(icinde, dx, 0).sum(1) / sayi
+    my = np.where(icinde, dy, 0).sum(1) / sayi
+    cxx = np.where(icinde, dx * dx, 0).sum(1) / sayi - mx * mx
+    cyy = np.where(icinde, dy * dy, 0).sum(1) / sayi - my * my
+    cxy = np.where(icinde, dx * dy, 0).sum(1) / sayi - mx * my
+    iz = cxx + cyy
+    fark = np.sqrt(np.maximum((cxx - cyy) ** 2 + 4 * cxy * cxy, 0.0))
+    uzama = (iz + fark) / np.maximum(iz - fark, 1e-9)
+    aci = 0.5 * np.arctan2(2 * cxy, cxx - cyy)
+    belirgin = uzama >= 1.5
+    j = qi[belirgin]
+    tx[j], ty[j] = np.cos(aci[belirgin]), np.sin(aci[belirgin])
+    belirgin_hepsi[j] = True
+
+
 # ---------------------------------------------------------------- dağılım
+def _genel_yon(sx, sy):
+    """Parçanın genel uzanma yönü (derece). Belirgin değilse yatay (0°)."""
+    if len(sx) < 3:
+        return 0.0
+    ex, ey = sx - sx.mean(), sy - sy.mean()
+    cxx, cyy, cxy = (ex * ex).mean(), (ey * ey).mean(), (ex * ey).mean()
+    iz, fark = cxx + cyy, math.sqrt(max((cxx - cyy) ** 2 + 4 * cxy * cxy, 0.0))
+    if (iz + fark) / max(iz - fark, 1e-9) < 1.5:
+        return 0.0
+    return math.degrees(0.5 * math.atan2(2 * cxy, cxx - cyy)) % 180.0
+
+
+def _en_yakin_modul(ux_, uy_, px, py, tx, ty, nx, ny, aralik, en_olcek, bloklar, komsu_r):
+    """Her yüzey noktasının (harf yönüne göre ölçeklenmiş mesafeyle) en yakın modülü.
+
+    Büyük parçalarda her blok yalnızca çevresindeki modüllere bakar.
+    """
+    etiket = np.empty(len(ux_), dtype=np.int64)
+    tum = np.arange(len(px))
+    for q in bloklar:
+        if len(bloklar) == 1:
+            aday = tum
+        else:
+            x0, x1 = ux_[q].min() - komsu_r, ux_[q].max() + komsu_r
+            y0, y1 = uy_[q].min() - komsu_r, uy_[q].max() + komsu_r
+            aday = tum[(px >= x0) & (px <= x1) & (py >= y0) & (py <= y1)]
+            if len(aday) == 0:
+                aday = tum
+        dx = px[aday][None, :] - ux_[q, None]
+        dy = py[aday][None, :] - uy_[q, None]
+        boy = (dx * tx[q, None] + dy * ty[q, None]) / aralik
+        en = (dx * nx[q, None] + dy * ny[q, None]) / en_olcek[q, None]
+        etiket[q] = aday[np.argmin(boy * boy + en * en, axis=1)]
+    return etiket
+
+
 def _sira_sayisi(kalinlik, kenar, modul, sira):
     """Harf kalınlığına göre yan yana kaç sıra modül gideceği."""
     kullanilir = np.maximum(kalinlik - 2 * kenar - modul["genislik_mm"], 0.0)
@@ -248,9 +311,17 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
     sx, sy = _izgara(yuzey, ornek_adim)
     if len(sx) == 0:
         sx, sy = cx.copy(), cy.copy()
-    d_ornek, nx, ny, _isin = _duvar_ve_kalinlik(parca, sx, sy)
+    d_ornek, nx, ny = _duvar_yonu(parca, sx, sy)
     kalinlik = _yerel_kalinlik(sx, sy, d_ornek)
     tx, ty, yon_belirgin = _yerel_yon(sx, sy, kalinlik, -ny, nx)   # harf yönü
+    # Geniş iç alan (logo, yıldız, kalın blok): belirgin bir akış yok ve kenardan
+    # uzak. Ustalar burayı tek yönde düzenli sıralarla doldurur; dağınık açılar
+    # gece benekli görünür. Bu bölgede tek ortak yön kullanılır.
+    genis = (~yon_belirgin) & (kalinlik >= GENIS_ALAN_SIRA * sira) & (d_ornek > kenar_mm + W + 0.5 * sira)
+    genel_aci = _genel_yon(sx, sy)
+    if genis.any():
+        tx[genis] = math.cos(math.radians(genel_aci))
+        ty[genis] = math.sin(math.radians(genel_aci))
     nx, ny = -ty, tx
     satir = _sira_sayisi(kalinlik, kenar_mm, modul, sira)
     # Bir modülün payı: harf yönünde "aralık", yanlara "kalınlık / sıra sayısı"
@@ -271,17 +342,15 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
     # Ölçüm noktaları her turda ızgara adımından küçük bir miktar kaydırılır
     # (düşük tutarsızlıklı dizi); son turların ortalaması alınır. Böylece modüller
     # ızgaranın birkaç milimetrelik basamaklarına takılmaz.
+    komsu_r = 3.0 * max(aralik, float(en_olcek.max()))
+    bloklar = [q for q, _a in _bloklar(sx, sy, 0.0)]
     birikim_x, birikim_y, birikim = np.zeros(n), np.zeros(n), 0
     altin = 0.6180339887498949
     for tur in range(LLOYD_TUR):
         ox = ((tur * altin) % 1.0 - 0.5) * ornek_adim
         oy = ((tur * altin * altin) % 1.0 - 0.5) * ornek_adim
         ux_, uy_ = sx + ox, sy + oy
-        dx = px[None, :] - ux_[:, None]
-        dy = py[None, :] - uy_[:, None]
-        boy = (dx * tx[:, None] + dy * ty[:, None]) / aralik
-        en = (dx * nx[:, None] + dy * ny[:, None]) / en_olcek[:, None]
-        etiket = np.argmin(boy * boy + en * en, axis=1)
+        etiket = _en_yakin_modul(ux_, uy_, px, py, tx, ty, nx, ny, aralik, en_olcek, bloklar, komsu_r)
         toplam = np.bincount(etiket, weights=agirlik, minlength=n)
         yeni_x = np.bincount(etiket, weights=agirlik * ux_, minlength=n)
         yeni_y = np.bincount(etiket, weights=agirlik * uy_, minlength=n)
@@ -298,16 +367,15 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
 
     # Her modülün yönü: payına düşen yüzeyin uzandığı yön (ana eksen). Pay neredeyse
     # yuvarlaksa (geniş alan) payındaki ortalama harf yönü kullanılır.
-    dx = px[None, :] - sx[:, None]
-    dy = py[None, :] - sy[:, None]
-    boy = (dx * tx[:, None] + dy * ty[:, None]) / aralik
-    en = (dx * nx[:, None] + dy * ny[:, None]) / en_olcek[:, None]
-    etiket = np.argmin(boy * boy + en * en, axis=1)
+    etiket = _en_yakin_modul(sx, sy, px, py, tx, ty, nx, ny, aralik, en_olcek, bloklar, komsu_r)
     hedef_aci = np.zeros(n)
     iki_aci = 2.0 * np.arctan2(ty, tx)
     en_yakin_ornek = np.argmin((sx[:, None] - px[None, :]) ** 2 + (sy[:, None] - py[None, :]) ** 2, axis=0)
     for g in range(n):
         o = en_yakin_ornek[g]
+        if genis[o]:
+            hedef_aci[g] = genel_aci
+            continue
         if yon_belirgin[o]:
             # Modülün oturduğu yerde harfin akışı belirgin: o yöne yat.
             hedef_aci[g] = math.degrees(math.atan2(ty[o], tx[o])) % 180.0
@@ -328,9 +396,11 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
                                                          (w_ * np.cos(iki_aci[uye])).sum())) % 180.0
 
     # Kenara hizalama: hedef yön en yakın harf kenarına 25°'den yakınsa tam paralel yap.
-    _dk, kx_, ky_, _ik = _duvar_ve_kalinlik(parca, px, py)
+    _dk, kx_, ky_ = _duvar_yonu(parca, px, py)
     kenar_aci = (np.degrees(np.arctan2(ky_, kx_)) + 90.0) % 180.0
     sapma = np.abs((kenar_aci - hedef_aci + 90.0) % 180.0 - 90.0)
+    genis_modul = genis[en_yakin_ornek]
+    sapma = np.where(genis_modul, 180.0, sapma)       # geniş alanda kenara hizalanmaz
     hedef_aci = np.where(sapma <= 25.0, kenar_aci, hedef_aci)
 
     # Sıra çizgisine oturtma (ustaların döşemesi gibi): o noktadaki harf kalınlığı
@@ -356,11 +426,16 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
     govdeler = []
     d_p = shapely.distance(shapely.points(px, py), ic.boundary)
     yaricap = 0.5 * aralik + aday_adim
+    merkezler = []
+    engel_r = 2.0 * L + MODUL_BOSLUK_MM + yaricap + 60.0
     for i in np.argsort(-d_p, kind="stable"):
         uzak = np.hypot(cx - px[i], cy - py[i])
         yakinlar = np.where(uzak <= yaricap)[0]
         yakinlar = yakinlar[np.argsort(uzak[yakinlar], kind="stable")]
-        engel = shapely.union_all(govdeler).buffer(MODUL_BOSLUK_MM) if govdeler else None
+        # Yalnızca yakındaki modüller engel olabilir (büyük harflerde hızlı kalır).
+        yakin_govde = [g for g, (gx_, gy_) in zip(govdeler, merkezler)
+                       if math.hypot(gx_ - px[i], gy_ - py[i]) <= engel_r]
+        engel = shapely.union_all(yakin_govde).buffer(MODUL_BOSLUK_MM) if yakin_govde else None
         if engel is not None:
             shapely.prepare(engel)
         bulundu = _tam_yer_dene(rx[i], ry[i], hedef_aci[i], ic, engel, L, W)
@@ -394,6 +469,7 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
         else:
             _c, aci, govde, mx, my = bulundu
         govdeler.append(govde)
+        merkezler.append((float(mx), float(my)))
         yerlesen.append(Modul(modul["kod"], parca_no, float(mx), float(my), float(aci) % 180.0, L, W))
     return yerlesen
 
@@ -554,7 +630,7 @@ def kelime_gruplari(parcalar: list) -> list:
             if ortak_y < 0.6 * kisa:
                 continue
             bosluk = max(a0 - x1, x0 - a1)
-            if bosluk > 0.6 * uzun:
+            if bosluk > 0.35 * uzun:
                 continue
             ata[bul(i)] = bul(j)
     kokler = {}

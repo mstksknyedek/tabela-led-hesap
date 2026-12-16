@@ -200,3 +200,28 @@ def test_ornekte_kelime_gruplari():
     assert g[11] != g[10]
     assert g[5] != g[11] and g[25] != g[11]  # yandaki çubuklar ayrı
     assert g[6] != g[7]                      # i noktası ayrı
+
+
+def test_genis_alanda_ortak_yon_kenarda_kenara_paralel():
+    """Yıldız gibi geniş yüzeyin ortası tek yönde düzenli sıralarla dolar."""
+    import math
+    from shapely.geometry import Polygon as P
+    R, r = 780, 330
+    yildiz = P([(800 + (R if i % 2 == 0 else r) * math.sin(math.pi * i / 5),
+                 800 - (R if i % 2 == 0 else r) * math.cos(math.pi * i / 5)) for i in range(10)])
+    ms = yerlestir([yildiz], ayar(), ["buyuk", "mini"])
+    assert {m.kod for m in ms} == {"buyuk"}
+    ic = yildiz.buffer(-150)
+    orta = [m for m in ms if ic.contains(P(m.kose_noktalari()))]
+    assert len(orta) >= 12
+    yatay = [m for m in orta if min(m.aci % 180, 180 - m.aci % 180) <= 10]
+    assert len(yatay) >= 0.8 * len(orta)
+
+
+def test_kelime_arasi_bosluk_ayri_kelime():
+    from tabela_led.yerlesim import kelime_gruplari
+    h = 300
+    harfler = [box(0, 0, 150, h), box(180, 0, 330, h),            # 30 mm: aynı kelime
+               box(330 + 0.5 * h, 0, 480 + 0.5 * h, h)]          # 150 mm: yeni kelime
+    g = kelime_gruplari(harfler)
+    assert g[0] == g[1] and g[2] != g[1]
