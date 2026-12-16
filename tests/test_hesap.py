@@ -104,18 +104,35 @@ def test_karisik_harf_ayari():
     assert {m.kod for m in ms} == {"buyuk", "mini"}
 
 
-def _sira_sayisi(ms, eksen):
-    """Dikey bir bantta modül merkezlerinin kaç ayrı sırada olduğunu sayar."""
-    degerler = sorted(round(getattr(m, eksen) / 10) for m in ms)
-    return len(set(degerler))
-
-
-def test_kalinliga_gore_sira_sayisi():
-    a = ayar()  # 80 mm kasa: sıra aralığı 70 mm
-    for kalinlik, beklenen in ((90, 1), (130, 2), (200, 3)):
+def test_kalinliga_gore_yogunluk():
+    """80 mm kasa: 9 cm şeritte 1 sıra, 13 cm'de 2, 20 cm'de 3 sıra kadar modül (metre başına)."""
+    a = ayar()
+    for kalinlik, (alt, ust) in ((90, (8, 12)), (130, (17, 23)), (200, (25, 33))):
         ms = yerlestir([box(0, 0, kalinlik, 1500)], a, ["buyuk"])
-        orta = [m for m in ms if 300 < m.y < 1200]
-        assert _sira_sayisi(orta, "x") == beklenen, (kalinlik, sorted({round(m.x) for m in orta}))
+        metre_basina = len(ms) / 1.5
+        assert alt <= metre_basina <= ust, (kalinlik, metre_basina)
+
+
+def test_moduller_arasi_bosluk_ve_esit_dagilim():
+    import math as m_
+    c = svg_oku(ORNEK)
+    a = ayar()
+    ms = yerlestir(c.parcalar, a, ["buyuk", "mini"])
+    govdeler = [Polygon(m.kose_noktalari()) for m in ms]
+    from shapely.strtree import STRtree
+    agac = STRtree(govdeler)
+    for i, g in enumerate(govdeler):
+        for j in agac.query(g.buffer(9.9)):
+            if j != i:
+                assert g.distance(govdeler[j]) >= 9.9
+    # Aynı harfteki en yakın komşu mesafeleri: yığılma yok (çok yakın komşu çok az)
+    yakin = []
+    for i, m in enumerate(ms):
+        komsu = [m_.hypot(m.x - k.x, m.y - k.y) for k in ms if k is not m and k.parca == m.parca]
+        if komsu:
+            yakin.append(min(komsu))
+    cok_yakin = sum(1 for d in yakin if d < 40)
+    assert cok_yakin / len(yakin) < 0.05
 
 
 def test_capraz_harfte_moduller_harf_yonunde():
@@ -125,3 +142,15 @@ def test_capraz_harfte_moduller_harf_yonunde():
     ms = yerlestir([bant], a, ["buyuk"])
     orta = [m for m in ms if 300 < m.x < 900]
     assert orta and all(abs(m.aci - 35) < 1 for m in orta)
+
+
+def test_uzun_cizgide_esit_aralik_ve_simetrik_uclar():
+    import numpy as np
+    a = ayar()
+    ms = yerlestir([box(0, 0, 2382, 100)], a, ["buyuk"])
+    xs = sorted(m.x for m in ms)
+    araliklar = np.diff(xs)
+    assert araliklar.max() - araliklar.min() <= 20          # aralıklar eşit (±1 cm)
+    assert abs(xs[0] - (2382 - xs[-1])) <= 12               # iki uç simetrik
+    assert len({round(m.y) for m in ms}) == 1                # tek düz sıra
+    assert all(abs(m.aci % 180) < 1 or abs(m.aci % 180 - 180) < 1 for m in ms)

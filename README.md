@@ -21,21 +21,26 @@ Tekerlekle yakınlaştırılır, sürükleyerek kaydırılır.
 
 ## Yerleşim kuralları
 
+Amaç, kapalı kutu harfin yüzeyinde **eşit ışık**: hiçbir bölge diğerinden parlak ya da sönük görünmemeli.
+
 - **Önce büyük LED.** Her harf, kenar payı kadar içeriden düşünülür.
-- **Harf kalınlığına göre sıra sayısı.** Program harfin her bölgesindeki kalınlığı ölçer ve yan yana kaç
-  sıra LED gideceğini **sıra aralığına** göre hesaplar. 80 mm kasada sıra aralığı 70 mm olur: yaklaşık
-  10 cm'ye kadar 1 sıra, 11-17 cm 2 sıra, 18-24 cm 3 sıra. Sıralar harfin içine eşit dağıtılır.
-- **LED aralığı** sıra boyunca iki modül merkezi arasındaki mesafedir. 80 mm kasada büyük LED için
-  100 mm olur. Fabrika kablosunun yettiği mesafe (modül boyu + kablo) üst sınırdır.
-- **Modüller harfin yönünü takip eder.** Kablolar büküldüğü için modüller dümdüz dizilmez. Harf kenarına
-  paralel yatarlar, kıvrımda ve çapraz bacakta harfin yönüne döner, sığmadıkları yerde en uygun açıya çevrilirler.
+- **Modül sayısı yüzeyden hesaplanır.** Program harfin her bölgesindeki kalınlığı (o noktaya sığan en büyük
+  dairenin çapı) ölçer. Kalınlığa göre yan yana kaç sıra gideceğini **sıra aralığına** göre bulur ve
+  sıra boyunca **LED aralığı** kadar bir modül sayar. 80 mm kasada sıra aralığı 70 mm, LED aralığı
+  100 mm olur. Böylece ~10 cm'ye kadar 1 sıra, 11-17 cm 2 sıra, 18-24 cm 3 sıra gider.
+- **Modüller yüzeye eşit yayılır.** Her modül, harf boyunca uzanan kendi payının (LED aralığı × sıra
+  genişliği) ortasına oturur. Birleşim yerlerinde yığılma, uçlarda karanlık kalmaz; çizgilerde aralıklar
+  eşit, iki uç simetrik olur.
+- **Modüller harfin akışını takip eder.** Kablolar büküldüğü için modüller dümdüz dizilmez. Harf kenarına
+  paralel yatarlar, kıvrımda ve çapraz bacakta döner. Sığmadıkları yerde önce birkaç santim kaydırılır,
+  ancak olmazsa çevrilirler.
+- **İki modül arasında en az 1 cm boşluk** kalır (kablo payı). Gövde her zaman kenar payının içindedir.
 - LED aralığı ve sıra aralığı sağ panelden değiştirilir. Kasa derinliği değişince önerilen değerlere döner.
-- **Büyük LED sığan harfe mini LED konmaz.** Harfte karanlık kalan yer varsa oraya da büyük LED yan yana
-  ya da çapraz eklenir. Büyük modülün gövdesinden "ışık yarıçapı" (sıra aralığı × 0,6) kadar uzaktaki
-  yerler aydınlık sayılır.
+- **Büyük LED sığan harfe mini LED konmaz.**
 - **Mini LED yalnızca büyük LED'in hiç sığmadığı parçaya gider**, örneğin İ'nin noktası ya da çok dar bir
   yüzey. Sığmak için duvara "dar kenar payı" (4 mm) kadar yaklaşabilir. Sağ paneldeki "Büyük LED'li
-  harfe de mini LED ekle" anahtarı açılırsa, büyük LED'in ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.
+  harfe de mini LED ekle" anahtarı açılırsa, büyük LED'in ışığının ulaşmadığı yerlere (gövdeden sıra
+  aralığı × 0,6'dan uzak) aynı harfte mini LED de konur.
 - **Hatlar:** Her tip kendi hattında, harf harf ve en yakın komşu sırasıyla bağlanır. Bir hatta en fazla
   20 büyük ya da 25 mini modül olur. Fabrika kablosunun yetmediği her boşluk için ek kablo (%10 payla)
   hesaplanır.
