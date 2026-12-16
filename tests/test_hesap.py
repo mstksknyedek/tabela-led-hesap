@@ -102,3 +102,26 @@ def test_karisik_harf_ayari():
     harf = unary_union([box(0, 0, 120, 600), box(120, 560, 420, 590)])
     ms = yerlestir([harf], a, ["buyuk", "mini"])
     assert {m.kod for m in ms} == {"buyuk", "mini"}
+
+
+def _sira_sayisi(ms, eksen):
+    """Dikey bir bantta modül merkezlerinin kaç ayrı sırada olduğunu sayar."""
+    degerler = sorted(round(getattr(m, eksen) / 10) for m in ms)
+    return len(set(degerler))
+
+
+def test_kalinliga_gore_sira_sayisi():
+    a = ayar()  # 80 mm kasa: sıra aralığı 70 mm
+    for kalinlik, beklenen in ((90, 1), (130, 2), (200, 3)):
+        ms = yerlestir([box(0, 0, kalinlik, 1500)], a, ["buyuk"])
+        orta = [m for m in ms if 300 < m.y < 1200]
+        assert _sira_sayisi(orta, "x") == beklenen, (kalinlik, sorted({round(m.x) for m in orta}))
+
+
+def test_capraz_harfte_moduller_harf_yonunde():
+    from shapely import affinity
+    a = ayar()
+    bant = affinity.rotate(box(0, 0, 1500, 90), 35, origin=(0, 0))
+    ms = yerlestir([bant], a, ["buyuk"])
+    orta = [m for m in ms if 300 < m.x < 900]
+    assert orta and all(abs(m.aci - 35) < 1 for m in orta)

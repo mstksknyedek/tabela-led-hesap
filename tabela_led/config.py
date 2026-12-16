@@ -29,7 +29,8 @@ VARSAYILAN_AYARLAR = {
             "lumen": 120.0,
             "hat_basina_max": 20,
             "aralik_kat": 1.25,
-            "isik_kat": 0.9,
+            "sira_kat": 0.875,
+            "isik_kat": 0.6,
             "renk": "#1f6feb",
         },
         {
@@ -45,12 +46,14 @@ VARSAYILAN_AYARLAR = {
             "lumen": 0.0,
             "hat_basina_max": 25,
             "aralik_kat": 0.75,
-            "isik_kat": 0.9,
+            "sira_kat": 0.6,
+            "isik_kat": 0.6,
             "renk": "#e8590c",
         },
     ],
-    # Kutu harf kasa derinliği; LED'ler arası mesafe buna göre hesaplanır
-    # (aralık = derinlik x modülün aralik_kat değeri).
+    # Kutu harf kasa derinliği; LED aralığı (sıra boyunca) = derinlik x aralik_kat,
+    # sıra aralığı (yan yana) = derinlik x sira_kat. Modülde "aralik_mm" /
+    # "sira_aralik_mm" verilirse onlar kullanılır.
     "kasa_derinligi_mm": 80.0,
     # LED gövdesinin harf duvarına en az uzaklığı.
     "kenar_payi_mm": 10.0,

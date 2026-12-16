@@ -6,6 +6,8 @@ kablo ve maliyet.
 
 ![Program ekranı](docs/ekran-sonuc.png)
 
+![Yakın plan yerleşim](docs/yerlesim-yakin.png)
+
 ## Kullanım
 
 1. Corel'de yazıları **eğriye dönüştür** (Ctrl+Q) ve **1:1 ölçüde** SVG olarak dışa aktar.
@@ -19,13 +21,18 @@ Tekerlekle yakınlaştırılır, sürükleyerek kaydırılır.
 
 ## Yerleşim kuralları
 
-- **Önce büyük LED.** Her harf, kenar payı kadar içeriden düşünülür. Büyük modül harfin çizgisi boyunca,
-  duvara en uzak olacak açıda ve ortadan başlayarak yerleştirilir.
-- **Modül aralığı = kasa derinliği × aralık katsayısı.** 80 mm kasada büyük LED için 100 mm, mini LED için
-  60 mm olur. Fabrika kablosunun yettiği mesafe (modül boyu + kablo) üst sınırdır.
+- **Önce büyük LED.** Her harf, kenar payı kadar içeriden düşünülür.
+- **Harf kalınlığına göre sıra sayısı.** Program harfin her bölgesindeki kalınlığı ölçer ve yan yana kaç
+  sıra LED gideceğini **sıra aralığına** göre hesaplar. 80 mm kasada sıra aralığı 70 mm olur: yaklaşık
+  10 cm'ye kadar 1 sıra, 11-17 cm 2 sıra, 18-24 cm 3 sıra. Sıralar harfin içine eşit dağıtılır.
+- **LED aralığı** sıra boyunca iki modül merkezi arasındaki mesafedir. 80 mm kasada büyük LED için
+  100 mm olur. Fabrika kablosunun yettiği mesafe (modül boyu + kablo) üst sınırdır.
+- **Modüller harfin yönünü takip eder.** Kablolar büküldüğü için modüller dümdüz dizilmez. Harf kenarına
+  paralel yatarlar, kıvrımda ve çapraz bacakta harfin yönüne döner, sığmadıkları yerde en uygun açıya çevrilirler.
+- LED aralığı ve sıra aralığı sağ panelden değiştirilir. Kasa derinliği değişince önerilen değerlere döner.
 - **Büyük LED sığan harfe mini LED konmaz.** Harfte karanlık kalan yer varsa oraya da büyük LED yan yana
-  ya da çapraz eklenir. Büyük modülün gövdesinden "ışık yarıçapı" (aralık × 0,9) kadar uzaktaki yerler
-  aydınlık sayılır.
+  ya da çapraz eklenir. Büyük modülün gövdesinden "ışık yarıçapı" (sıra aralığı × 0,6) kadar uzaktaki
+  yerler aydınlık sayılır.
 - **Mini LED yalnızca büyük LED'in hiç sığmadığı parçaya gider**, örneğin İ'nin noktası ya da çok dar bir
   yüzey. Sığmak için duvara "dar kenar payı" (4 mm) kadar yaklaşabilir. Sağ paneldeki "Büyük LED'li
   harfe de mini LED ekle" anahtarı açılırsa, büyük LED'in ışığının ulaşmadığı yerlere aynı harfte mini LED de konur.

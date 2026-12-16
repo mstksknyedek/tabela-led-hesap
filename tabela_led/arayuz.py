@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from .config import ayarlari_kaydet, ayarlari_yukle, modul_bul
 from .hesap import para, rapor_metni, rapor_olustur
 from .svg_okuyucu import svg_oku
-from .yerlesim import karanlik_parcalar, yerlestir
+from .yerlesim import karanlik_parcalar, modul_araligi, sira_araligi, yerlestir
 
 try:  # Sürükle-bırak desteği (yoksa program yine çalışır)
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -155,15 +155,25 @@ class Uygulama:
         ttk.Label(k, text="Kapalı: mini LED yalnızca büyük sığmayan parçaya.",
                   style="Soluk.TLabel").pack(anchor="w", pady=(0, 0))
 
-        k = self._kart(sag, "KURALLAR")
+        k = self._kart(sag, "KURALLAR (mm)")
         self.derinlik = tk.StringVar(value="%g" % self.ayarlar["kasa_derinligi_mm"])
         self.kenar = tk.StringVar(value="%g" % self.ayarlar["kenar_payi_mm"])
-        for etiket, var in (("Kasa derinliği (mm)", self.derinlik), ("Kenar payı (mm)", self.kenar)):
-            satir = tk.Frame(k, bg=KART)
-            satir.pack(fill="x", pady=2)
-            ttk.Label(satir, text=etiket, background=KART).pack(side="left")
-            ttk.Spinbox(satir, from_=0, to=500, increment=5, width=7, textvariable=var,
-                        justify="right").pack(side="right")
+        self.aralik = tk.StringVar()
+        self.sira = tk.StringVar()
+        self._araliklari_doldur()
+        izgara = tk.Frame(k, bg=KART)
+        izgara.pack(fill="x")
+        for i, (etiket, var) in enumerate((("Kasa derinliği", self.derinlik), ("Kenar payı", self.kenar),
+                                          ("LED aralığı", self.aralik), ("Sıra aralığı", self.sira))):
+            r, c = divmod(i, 2)
+            ttk.Label(izgara, text=etiket, background=KART).grid(row=r, column=c * 2, sticky="w",
+                                                                  padx=(0 if c == 0 else 12, 4), pady=2)
+            ttk.Spinbox(izgara, from_=0, to=500, increment=5, width=5, textvariable=var,
+                        justify="right").grid(row=r, column=c * 2 + 1, sticky="e", pady=2)
+        izgara.columnconfigure(1, weight=1)
+        izgara.columnconfigure(3, weight=1)
+        # Derinlik değişince büyük LED aralıkları önerilen değere döner.
+        self.derinlik.trace_add("write", lambda *_: self._araliklari_doldur(derinlikten=True))
 
         self.hesapla_btn = ttk.Button(sag, text="HESAPLA", style="Hesapla.TButton", command=self.hesapla)
         self.hesapla_btn.pack(fill="x", pady=(2, 8))
@@ -248,6 +258,9 @@ class Uygulama:
             self.ayarlar["kasa_derinligi_mm"] = self._sayi(self.derinlik, "Kasa derinliği")
             self.ayarlar["kenar_payi_mm"] = self._sayi(self.kenar, "Kenar payı")
             self.ayarlar["karisik_harf"] = bool(self.karisik.get())
+            buyuk = self.ayarlar["moduller"][0]
+            buyuk["aralik_mm"] = self._sayi(self.aralik, "LED aralığı")
+            buyuk["sira_aralik_mm"] = self._sayi(self.sira, "Sıra aralığı")
         except ValueError as h:
             messagebox.showerror("Tabela LED Hesap", str(h))
             return
@@ -393,6 +406,19 @@ class Uygulama:
         self.olcek *= kat
         self.ciz()
 
+    def _araliklari_doldur(self, derinlikten=False):
+        """İlk (büyük) modülün LED ve sıra aralığını alanlara yazar."""
+        buyuk = dict(self.ayarlar["moduller"][0])
+        try:
+            derinlik = float(self.derinlik.get().replace(",", "."))
+        except ValueError:
+            return
+        if derinlikten:
+            buyuk.pop("aralik_mm", None)
+            buyuk.pop("sira_aralik_mm", None)
+        self.aralik.set("%g" % round(modul_araligi(buyuk, derinlik)))
+        self.sira.set("%g" % round(sira_araligi(buyuk, derinlik)))
+
     # ---------- ayarlar ----------
     def ayarlar_penceresi(self):
         AyarPenceresi(self)
@@ -401,6 +427,7 @@ class Uygulama:
         ayarlari_kaydet(self.ayarlar)
         self.derinlik.set("%g" % self.ayarlar["kasa_derinligi_mm"])
         self.kenar.set("%g" % self.ayarlar["kenar_payi_mm"])
+        self._araliklari_doldur()
         if self.rapor:
             self.rapor = rapor_olustur(self.moduller, self.ayarlar)
             self._raporu_goster()
@@ -411,8 +438,9 @@ MODUL_ALANLARI = [
     ("yukseklik_mm", "Yükseklik (mm)", float), ("kablo_mm", "Modüller arası kablo (mm)", float),
     ("guc_w", "Güç (W)", float), ("gerilim_v", "Gerilim (V)", float),
     ("hat_basina_max", "Bir hatta en fazla modül", int),
-    ("aralik_kat", "Aralık katsayısı (× kasa derinliği)", float),
-    ("isik_kat", "Işık yarıçapı katsayısı (× aralık)", float),
+    ("aralik_kat", "LED aralığı katsayısı (× kasa derinliği)", float),
+    ("sira_kat", "Sıra aralığı katsayısı (× kasa derinliği)", float),
+    ("isik_kat", "Işık yarıçapı katsayısı (× sıra aralığı)", float),
 ]
 
 
