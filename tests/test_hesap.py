@@ -77,13 +77,21 @@ def test_varsayilanlar_degismez():
     assert VARSAYILAN_AYARLAR["moduller"][0]["guc_w"] == 1.2
 
 
-def test_buyuk_led_olan_harfe_mini_konmaz():
+def test_harf_tek_tip_ve_iyi_aydinlanir():
     from shapely.ops import unary_union
+    from tabela_led.yerlesim import aydinlik_orani
     a = ayar()
-    # Kalın gövde + büyük LED sığmayan ince uç (tırnak) tek parça
-    harf = unary_union([box(0, 0, 120, 600), box(120, 560, 420, 590)])
+    tanim = {m["kod"]: m for m in a["moduller"]}
+    # Kalın gövde tek başına: büyük LED yeterli
+    govde = box(0, 0, 160, 600)
+    ms = yerlestir([govde], a, ["buyuk", "mini"])
+    assert {m.kod for m in ms} == {"buyuk"}
+    # Kalın gövde + büyük LED sığmayan uzun ince kol (tırnak): büyük LED kolu
+    # aydınlatamaz, harf baştan mini LED ile döşenir (karışık değil)
+    harf = unary_union([box(0, 0, 120, 600), box(120, 560, 620, 590)])
     ms = yerlestir([harf], a, ["buyuk", "mini"])
-    assert ms and {m.kod for m in ms} == {"buyuk"}
+    assert len({m.kod for m in ms}) == 1
+    assert aydinlik_orani(harf, ms, tanim, a["kasa_derinligi_mm"]) >= 0.9
 
 
 def test_i_noktasina_mini_govdeye_buyuk():
@@ -154,3 +162,15 @@ def test_uzun_cizgide_esit_aralik_ve_simetrik_uclar():
     assert abs(xs[0] - (2382 - xs[-1])) <= 12               # iki uç simetrik
     assert len({round(m.y) for m in ms}) == 1                # tek düz sıra
     assert all(abs(m.aci % 180) < 1 or abs(m.aci % 180 - 180) < 1 for m in ms)
+
+
+def test_serifli_kisikli_mini_ile_aydinlanir():
+    from tabela_led.yerlesim import aydinlik_orani, parcaya_yerlestir
+    c = svg_oku(ORNEK)
+    a = ayar()
+    tanim = {m["kod"]: m for m in a["moduller"]}
+    # 10: serifli K, 12: serifli I  (alt satır)
+    for i in (10, 12):
+        ms = parcaya_yerlestir(c.parcalar[i], i, a["moduller"], a)
+        assert {m.kod for m in ms} == {"mini"}
+        assert aydinlik_orani(c.parcalar[i], ms, tanim, a["kasa_derinligi_mm"]) >= 0.93

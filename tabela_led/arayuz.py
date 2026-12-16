@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from .config import ayarlari_kaydet, ayarlari_yukle, modul_bul
 from .hesap import para, rapor_metni, rapor_olustur
 from .svg_okuyucu import svg_oku
-from .yerlesim import karanlik_parcalar, modul_araligi, sira_araligi, yerlestir
+from .yerlesim import aydinlanmayan_alan, karanlik_parcalar, modul_araligi, sira_araligi, yerlestir
 
 try:  # Sürükle-bırak desteği (yoksa program yine çalışır)
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -52,6 +52,7 @@ class Uygulama:
         self.ayarlar = ayarlari_yukle()
         self.cizim = None
         self.moduller = []
+        self.karanlik_alanlar = {}
         self.rapor = None
         self.dosya = None
         self.olcek = 1.0
@@ -125,8 +126,8 @@ class Uygulama:
                 w.dnd_bind("<<Drop>>", self._birakildi)
 
     def _kart(self, ebeveyn, baslik):
-        k = ttk.Frame(ebeveyn, style="Kart.TFrame", padding=(14, 8))
-        k.pack(fill="x", pady=(0, 6))
+        k = ttk.Frame(ebeveyn, style="Kart.TFrame", padding=(14, 5))
+        k.pack(fill="x", pady=(0, 5))
         ttk.Label(k, text=baslik, style="Baslik.TLabel").pack(anchor="w", pady=(0, 4))
         return k
 
@@ -135,8 +136,12 @@ class Uygulama:
         sag.pack(side="right", fill="y", padx=(10, 0))
         sag.pack_propagate(False)
         # Alt buton önce yerleşir ki panel dolsa da her zaman görünsün.
-        ttk.Button(sag, text="Raporu kopyala (WhatsApp / e-posta)", style="Ust.TButton",
-                   command=self.kopyala).pack(side="bottom", fill="x")
+        self._kopyala_dugme = ttk.Button(sag, text="Raporu kopyala (WhatsApp / e-posta)",
+                                         style="Ust.TButton", command=self.kopyala)
+        self._kopyala_dugme.pack(side="bottom", fill="x")
+        self.uyari = tk.Label(sag, text="", bg=ARKA, fg="#b45309", justify="left", anchor="w",
+                              wraplength=330, font=(self.F, 9))
+        self.uyari.pack(side="bottom", fill="x", pady=(0, 4))
 
         k = self._kart(sag, "LED MODÜLLERİ")
         self.secili = {}
@@ -204,9 +209,6 @@ class Uygulama:
         self.maliyet = ttk.Label(satir, text="—", style="Buyuk.TLabel")
         self.maliyet.pack(side="right")
 
-        self.uyari = tk.Label(sag, text="", bg=ARKA, fg="#b45309", justify="left", anchor="w",
-                              wraplength=330, font=(self.F, 9))
-        self.uyari.pack(fill="x")
 
     def _durum_cubugu(self):
         self.durum = tk.Label(self.root, text="SVG dosyasını pencereye sürükleyin ya da 'SVG Aç...' ile seçin.",
@@ -231,7 +233,7 @@ class Uygulama:
             messagebox.showerror("Dosya açılamadı", "%s\n\n%s" % (os.path.basename(yol), hata))
             return
         self.dosya = yol
-        self.moduller, self.rapor = [], None
+        self.moduller, self.rapor, self.karanlik_alanlar = [], None, {}
         self.dosya_etiketi.config(text=os.path.basename(yol), fg=YAZI)
         self._raporu_temizle()
         self.uyari.config(text="\n".join(self.cizim.uyarilar))
@@ -272,20 +274,26 @@ class Uygulama:
         def is_parcacigi():
             try:
                 moduller = yerlestir(self.cizim.parcalar, ayar, kodlar)
-                sonuc = (moduller, rapor_olustur(moduller, ayar), None)
+                tanim = {m["kod"]: m for m in ayar["moduller"]}
+                karanlik = {}
+                for i, parca in enumerate(self.cizim.parcalar):
+                    pm = [m for m in moduller if m.parca == i]
+                    if pm:
+                        karanlik[i] = aydinlanmayan_alan(parca, pm, tanim, ayar["kasa_derinligi_mm"])
+                sonuc = (moduller, rapor_olustur(moduller, ayar), karanlik, None)
             except Exception as h:  # pragma: no cover
-                sonuc = ([], None, h)
+                sonuc = ([], None, {}, h)
             self.root.after(0, lambda: self._hesap_bitti(*sonuc))
 
         threading.Thread(target=is_parcacigi, daemon=True).start()
 
-    def _hesap_bitti(self, moduller, rapor, hata):
+    def _hesap_bitti(self, moduller, rapor, karanlik, hata):
         self.hesapla_btn.state(["!disabled"])
         self.hesapla_btn.config(text="HESAPLA")
         if hata:
             messagebox.showerror("Hesap hatası", str(hata))
             return
-        self.moduller, self.rapor = moduller, rapor
+        self.moduller, self.rapor, self.karanlik_alanlar = moduller, rapor, karanlik
         self._raporu_goster()
         self.ciz()
 
@@ -316,6 +324,10 @@ class Uygulama:
         karanlik = karanlik_parcalar(self.cizim.parcalar, self.moduller)
         if karanlik:
             uyarilar.append("%d parçaya hiç LED sığmadı (çizimde kırmızı)." % len(karanlik))
+        golgeli = sum(1 for i, g in self.karanlik_alanlar.items()
+                      if g.area > 0.02 * self.cizim.parcalar[i].area)
+        if golgeli:
+            uyarilar.append("%d harfte ışık almayan alan var (çizimde açık kırmızı)." % golgeli)
         if r["fiyat_eksik"]:
             uyarilar.append("Maliyet için Ayarlar > Fiyatlar'dan birim fiyatları girin.")
         self.uyari.config(text="\n".join(uyarilar))
@@ -335,7 +347,7 @@ class Uygulama:
         metin = "Tabela ölçüsü: %.0f × %.0f cm   ·   %d parça" % (c.genislik_mm / 10, c.yukseklik_mm / 10,
                                                                  len(c.parcalar))
         if self.moduller:
-            metin += "   ·   Mavi: büyük LED, turuncu: mini LED, kırmızı: LED sığmayan parça"
+            metin += "   ·   Mavi: büyük LED, turuncu: mini LED, açık kırmızı: ışık almayan alan"
         self.durum.config(text=metin)
 
     # ---------- çizim ----------
@@ -377,6 +389,13 @@ class Uygulama:
             t.create_polygon(nokta(parca.exterior.coords), fill=renk, outline=cizgi)
             for delik in parca.interiors:
                 t.create_polygon(nokta(delik.coords), fill="white", outline=cizgi)
+        for i, alan in self.karanlik_alanlar.items():
+            for g in getattr(alan, "geoms", [alan]):
+                if g.is_empty or g.geom_type != "Polygon":
+                    continue
+                t.create_polygon(nokta(g.exterior.coords), fill="#f9c9c9", outline="")
+                for delik in g.interiors:
+                    t.create_polygon(nokta(delik.coords), fill=HARF_DOLGU, outline="")
         renkler = {m["kod"]: m["renk"] for m in self.ayarlar["moduller"]}
         for m in self.moduller:
             t.create_polygon(nokta(m.kose_noktalari()), fill=renkler.get(m.kod, "#333"), outline="")

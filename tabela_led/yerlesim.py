@@ -1,9 +1,10 @@
 """LED modüllerini harf yüzeylerine eşit ışık verecek şekilde yerleştirir.
 
 Kurallar:
-- Önce büyük modül. Büyük LED sığan harf yalnızca büyük LED ile döşenir; küçük
-  modül yalnızca büyüğün hiç sığmadığı parçalara (İ'nin noktası, çok dar yüzey)
-  konur (ayarlardan değiştirilebilir).
+- Önce büyük modül. Her harf tek tip modülle döşenir: büyük LED harfin yeterli
+  kısmını (varsayılan %92) aydınlatıyorsa büyük; ince kollu / tırnaklı harfte ya
+  da büyüğün sığmadığı parçada (İ'nin noktası) harf baştan küçük modülle döşenir
+  ve hangisi daha iyi aydınlatıyorsa o seçilir (ayarlardan değiştirilebilir).
 - Kaç modül gerektiği yüzey alanından bulunur: harfin her bölgesinde yerel kalınlık
   ölçülür, kalınlığa göre yan yana sıra sayısı (sıra aralığı) ve sıra boyunca
   modül aralığı (LED aralığı) bir "modül yoğunluğu" verir.
@@ -332,6 +333,23 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
     sapma = np.abs((kenar_aci - hedef_aci + 90.0) % 180.0 - 90.0)
     hedef_aci = np.where(sapma <= 25.0, kenar_aci, hedef_aci)
 
+    # Sıra çizgisine oturtma (ustaların döşemesi gibi): o noktadaki harf kalınlığı
+    # k ve sıra sayısı n ise sıralar kenardan k/(2n), 3k/(2n), ... uzaklıktadır
+    # (tek sıra: tam orta; iki sıra: ¼ ve ¾). Modül, kenara dik yönde en yakın
+    # sıra çizgisine kaydırılır; böylece sıralar kenara paralel düz çizgi olur.
+    k_g = kalinlik[en_yakin_ornek]
+    n_g = satir[en_yakin_ornek]
+    sira_genisligi = k_g / n_g
+    j = np.clip(np.round((_dk - sira_genisligi / 2.0) / sira_genisligi), 0, n_g - 1)
+    hedef_d = np.maximum(sira_genisligi / 2.0 + j * sira_genisligi, kenar_mm + W / 2.0)
+    kenara_paralel = sapma <= 25.0
+    kaydir = np.where(kenara_paralel, hedef_d - _dk, 0.0)
+    rx, ry = px + kx_ * kaydir, py + ky_ * kaydir     # kx_, ky_: kenardan içeri yön
+
+    # Modül merkezinin olabileceği bölge (gövde eni kadar içeride); ince kollarda
+    # bu bölge harfin orta çizgisine yakın dar bir şerittir.
+    orta_bolge = ic.buffer(-W / 2.0 + 0.05, join_style=2)
+
     # Son yerleşim: harfin ortasındakiler önce; çakışan modül en yakın uygun
     # aday nokta/açıya kaydırılır, hiç yer yoksa konmaz.
     yerlesen = []
@@ -345,10 +363,10 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
         engel = shapely.union_all(govdeler).buffer(MODUL_BOSLUK_MM) if govdeler else None
         if engel is not None:
             shapely.prepare(engel)
-        bulundu = None
-        # Önce modülü biraz kaydırarak hedef yöne (±20°) yakın sığdırmayı dene;
+        bulundu = _tam_yer_dene(rx[i], ry[i], hedef_aci[i], ic, engel, L, W)
+        # Olmazsa modülü biraz kaydırarak hedef yöne (±20°) yakın sığdırmayı dene;
         # olmazsa çevirerek sığdır.
-        for tolerans in (20.0, 90.0):
+        for tolerans in ((20.0, 90.0) if bulundu is None else ()):
             for c in yakinlar:
                 secenek = np.concatenate([[hedef_aci[i]], aci_sec[c][aci_olur[c]]])
                 fark = np.abs((secenek - hedef_aci[i] + 90.0) % 180.0 - 90.0)
@@ -367,23 +385,111 @@ def _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=None):
             if bulundu:
                 break
         if bulundu is None:
+            bulundu = _ince_yer_ara(px[i], py[i], hedef_aci[i], ic, orta_bolge, engel, L, W)
+        if bulundu is None:
             continue
-        c, aci, govde = bulundu
+        if len(bulundu) == 3:
+            c, aci, govde = bulundu
+            mx, my = float(cx[c]), float(cy[c])
+        else:
+            _c, aci, govde, mx, my = bulundu
         govdeler.append(govde)
-        yerlesen.append(Modul(modul["kod"], parca_no, float(cx[c]), float(cy[c]),
-                              float(aci) % 180.0, L, W))
+        yerlesen.append(Modul(modul["kod"], parca_no, float(mx), float(my), float(aci) % 180.0, L, W))
     return yerlesen
 
 
+def _tam_yer_dene(x, y, hedef, ic, engel, L, W):
+    """Modülü tam olarak sıra çizgisindeki noktaya, hedef yönde (±6°) koymayı dener."""
+    acilar = hedef + np.array([0.0, -3.0, 3.0, -6.0, 6.0])
+    govdeler = shapely.polygons(_dikdortgen_koseleri(np.full(5, x), np.full(5, y), acilar, L, W))
+    olur = shapely.contains(ic, govdeler)
+    if engel is not None:
+        olur &= ~shapely.intersects(engel, govdeler)
+    if not olur.any():
+        return None
+    j = int(np.argmax(olur))
+    return (None, acilar[j], govdeler[j], x, y)
+
+
+def _ince_yer_ara(x, y, hedef, ic, orta_bolge, engel, L, W):
+    """Izgarada uygun aday bulunamadığında (ince kol, tırnak) modülü noktaya en yakın
+    orta çizgiye oturtup yönünü ve yerini ince adımlarla dener."""
+    if orta_bolge.is_empty:
+        return None
+    from shapely.geometry import Point
+    from shapely.ops import nearest_points
+    nokta = Point(x, y)
+    if not orta_bolge.contains(nokta):
+        nokta = nearest_points(orta_bolge, nokta)[0]
+        if nokta.distance(Point(x, y)) > L:
+            return None
+    acilar = hedef + np.array([0, -5, 5, -10, 10, -15, 15, -20, 20, -30, 30, -45, 45], dtype=float)
+    kaymalar = np.array([0, -5, 5, -10, 10, -15, 15], dtype=float)
+    adaylar = []
+    for aci in acilar:
+        ux, uy = math.cos(math.radians(aci)), math.sin(math.radians(aci))
+        for k in kaymalar:
+            adaylar.append((nokta.x + ux * k, nokta.y + uy * k, aci))
+    adaylar = np.array(adaylar)
+    govdeler = shapely.polygons(_dikdortgen_koseleri(adaylar[:, 0], adaylar[:, 1], adaylar[:, 2], L, W))
+    olur = shapely.contains(ic, govdeler)
+    if engel is not None:
+        olur &= ~shapely.intersects(engel, govdeler)
+    if not olur.any():
+        return None
+    j = int(np.argmax(olur))
+    return (None, adaylar[j, 2], govdeler[j], adaylar[j, 0], adaylar[j, 1])
+
+
 # ---------------------------------------------------------------- dış arayüz
+def aydinlanmayan_alan(parca: Polygon, moduller: list, kod_tanim: dict, derinlik_mm: float):
+    """Harfte hiçbir modülün ışığının ulaşmadığı alan (1 cm'den ince şeritler hariç).
+
+    Bir nokta, bir modül gövdesine "ışık yarıçapı" kadar yakınsa aydınlık sayılır.
+    """
+    if not moduller:
+        return parca
+    govdeler = shapely.polygons(np.array([m.kose_noktalari() for m in moduller]))
+    yaricap = np.array([isik_yaricapi(kod_tanim[m.kod], derinlik_mm) for m in moduller])
+    karanlik = parca.difference(shapely.union_all(shapely.buffer(govdeler, yaricap)))
+    return karanlik.buffer(-5.0).buffer(5.0)
+
+
+def aydinlik_orani(parca: Polygon, moduller: list, kod_tanim: dict, derinlik_mm: float) -> float:
+    return 1.0 - aydinlanmayan_alan(parca, moduller, kod_tanim, derinlik_mm).area / parca.area
+
+
 def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: dict) -> list:
-    """Bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir."""
+    """Bir harfe/parçaya modülleri öncelik sırasıyla yerleştirir.
+
+    Varsayılan (karışık kullanım kapalı): harf önce büyük LED ile döşenir. Büyük LED
+    harfin yeterli kısmını aydınlatamıyorsa (ince kol, tırnak, serifli harf) harf
+    küçük modülle baştan döşenir ve hangisi daha iyi aydınlatıyorsa o seçilir. Bir
+    harfte tek tip modül kullanılır.
+    """
     kenar = float(ayarlar["kenar_payi_mm"])
     dar_kenar = min(kenar, float(ayarlar.get("dar_kenar_payi_mm", kenar)))
     derinlik_mm = float(ayarlar["kasa_derinligi_mm"])
     karisik = bool(ayarlar.get("karisik_harf", False))
-    yerlesen = []
+    esik = float(ayarlar.get("buyuk_led_en_az_aydinlik", 0.92))
     kod_tanim = {m["kod"]: m for m in moduller}
+
+    if not karisik:
+        en_iyi, en_iyi_oran = [], -1.0
+        for sira_no, modul in enumerate(moduller):
+            kenar_mm = kenar if sira_no == 0 else dar_kenar
+            deneme = _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm)
+            if not deneme:
+                continue
+            oran = aydinlik_orani(parca, deneme, kod_tanim, derinlik_mm)
+            # Daha küçük modül, ancak belirgin şekilde daha iyi aydınlatıyorsa seçilir.
+            if not en_iyi or oran > en_iyi_oran + 0.03:
+                en_iyi, en_iyi_oran = deneme, oran
+            if en_iyi_oran >= esik:
+                break
+        return en_iyi
+
+    yerlesen = []
     for sira_no, modul in enumerate(moduller):
         # Büyük modül normal kenar payıyla; küçükler dar yerlere sığmak için
         # gerekirse "dar kenar payı"na kadar duvara yaklaşabilir.
@@ -391,15 +497,12 @@ def parcaya_yerlestir(parca: Polygon, parca_no: int, moduller: list, ayarlar: di
         if not yerlesen:
             yerlesen = _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm)
             continue
-        if not karisik:
-            break
-        # Karışık kullanım açıksa: önceki modüllerin aydınlatmadığı yerlere
-        govdeler = shapely.polygons(np.array([m.kose_noktalari() for m in yerlesen]))
-        yaricap = np.array([isik_yaricapi(kod_tanim[m.kod], derinlik_mm) for m in yerlesen])
-        karanlik = parca.difference(shapely.union_all(shapely.buffer(govdeler, yaricap)))
+        # Karışık kullanım: önceki modüllerin aydınlatmadığı yerlere
+        karanlik = aydinlanmayan_alan(parca, yerlesen, kod_tanim, derinlik_mm)
         if karanlik.area < modul["uzunluk_mm"] * modul["genislik_mm"]:
             continue
         ekler = _esit_dagit(parca, parca_no, modul, kenar_mm, derinlik_mm, maske=karanlik)
+        govdeler = shapely.polygons(np.array([m.kose_noktalari() for m in yerlesen]))
         engel = shapely.union_all(govdeler).buffer(MODUL_BOSLUK_MM)
         yerlesen.extend(m for m in ekler if not engel.intersects(Polygon(m.kose_noktalari())))
     return yerlesen
